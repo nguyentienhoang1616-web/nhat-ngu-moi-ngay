@@ -506,6 +506,10 @@ h2{text-shadow:0 1px 2px color-mix(in srgb,var(--paper) 90%,transparent),0 0 18p
 .tdmau{margin-top:6px;padding:8px 10px;border-radius:12px;background:var(--ai-soft)}
 .tdcks{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0}.tdck{display:inline-flex;flex-direction:column;align-items:center;padding:4px 8px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
 .tdck .jp{font-size:16px}.tdck b{color:var(--shu)}.tdck small{font-size:10.5px;color:var(--muted)}.tdplus{color:var(--gold);font-style:normal;font-weight:700}
+.smart{margin-bottom:12px}.smt{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}.smt:first-of-type{border-top:none}
+.smt .ic{font-size:22px;width:34px;text-align:center}.smt span:nth-child(2){flex:1;display:flex;flex-direction:column}.smt small{color:var(--muted);font-size:12px}.smt em{color:var(--gold);font-style:normal;font-size:20px}
+.smart2{display:grid;grid-template-columns:1fr 1.3fr;gap:10px;margin-bottom:14px}@media(max-width:420px){.smart2{grid-template-columns:1fr}}
+.bar{height:8px;border-radius:6px;background:var(--surface2);overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold2),var(--gold));border-radius:6px}
 /* Mượt */
 html{scroll-behavior:smooth}
 main,.sbody{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -1906,7 +1910,7 @@ function rvReview(R){
 }
 function rvEnd(R, key){
   const n = R.quick ? R.pairs.length : R.nB, pct = n ? R.ok / n : 0, st = pct >= .99 ? 3 : pct >= .7 ? 2 : pct >= .4 ? 1 : 0;
-  if (key) { S.nv = S.nv || {}; if (st > (S.nv[key] || 0)) S.nv[key] = st; }
+  S.nvLast = dayNum(); if (key) { S.nv = S.nv || {}; if (st > (S.nv[key] || 0)) S.nv[key] = st; }
   gmXp(20 + st * 15, true); sfx(st ? 'win' : 'lose'); save([]);
   $('#sBar').style.width = '100%';
   $('#sFoot').innerHTML = `<div class="row" style="justify-content:center"><button class="btn" id="rvBack">Thoát</button><button class="btn pri" id="rvAgain">${R.quick ? 'Hỏi nhanh tiếp' : 'Diễn lại'}</button></div>`;
@@ -2078,7 +2082,7 @@ function tdEnd(T){
   }
   const pct = T.log.length ? Math.round(sum / T.log.length) : 0, said = T.log.filter(e => e.heard).length, words = [...learn.values()].slice(0, 12);
   words.forEach(v => markOnly(v.id, false));
-  S.td = S.td || {}; S.td.n = (S.td.n || 0) + 1; S.td.best = Math.max(S.td.best || 0, pct); S.td.seen = [...new Set([...(S.td.seen || []), ...T.qs.map(q => q.q)])].slice(-400);
+  S.td = S.td || {}; S.td.last = dayNum(); S.td.n = (S.td.n || 0) + 1; S.td.best = Math.max(S.td.best || 0, pct); S.td.seen = [...new Set([...(S.td.seen || []), ...T.qs.map(q => q.q)])].slice(-400);
   gmXp(15 + said * 5, true); sfx(pct >= 60 ? 'win' : 'lose'); save(words.map(v => v.id));
   $('#sBar').style.width = '100%'; $('#rvC').classList.remove('novi');
   $('#rvC').insertAdjacentHTML('beforeend', `<div class="empty" style="padding:16px 4px"><div class="gmbig">${pct}%</div><h2>${pct >= 80 ? 'Nói tốt lắm!' : pct >= 50 ? 'Khá — sửa vài lỗi nhỏ là ổn' : 'Cần luyện thêm'}</h2><p>Bạn đã tự nói ${said}/${T.log.length} câu</p></div>
@@ -2090,8 +2094,62 @@ function tdEnd(T){
   $('#tdBack').onclick = endSession; $('#tdNew').onclick = tdStart;
 }
 
+/* ================= Thông minh ở trang Học (16/12/2026): gợi ý hôm nay, từ của ngày, cấp độ + nhiệm vụ, báo cáo kỹ năng ================= */
+function wordOfDay(){
+  const pool = V.filter(v => ['N5', 'N4', 'N3'].includes(v.lv) && v.vd && !(S.mk[v.id] && S.mk[v.id][0] === 1));
+  if (!pool.length) return null;
+  return pool[(dayNum() * 7919) % pool.length];
+}
+function smartTips(){
+  const tp = todayPlan(), t = dayNum(), out = [], due = tp.due.v + tp.due.k + tp.due.p, nw = tp.nw.v + tp.nw.k + tp.nw.p;
+  if (due) out.push(['🔁', `Ôn ${due} thẻ đến hạn`, 'Ôn đúng lúc sắp quên là nhớ lâu nhất', '#hom-nay']);
+  const weak = gmWeak().length; if (weak >= 4) out.push(['⚠️', `Ôn ${weak} từ hay sai bằng trò chơi`, 'App ưu tiên hỏi lại những từ bạn sai nhiều', '#tro-choi', 'weak']);
+  const lastTalk = Math.max((S.td || {}).last || 0, S.nvLast || 0);
+  if (t - lastTalk >= 2) out.push(['🗣️', lastTalk ? `${t - lastTalk} ngày chưa luyện nói` : 'Thử luyện nói 5 câu', 'Nói tự do: app hỏi, bạn tự trả lời bằng mic', '#noi-tu-do']);
+  const dl = S.dl || {}; let worst = null;
+  for (const [lv, o] of Object.entries(dl)) for (const [k, p] of Object.entries(o)) if (k !== 'all' && DT_LOAI[k] && p < 60 && (!worst || p < worst[2])) worst = [lv, k, p];
+  if (worst) out.push(['📝', `Luyện lại "${DT_LOAI[worst[1]][1]}" ${worst[0]}`, `Lần trước mới đạt ${worst[2]}%`, '#de-luyen', 'dl:' + worst[0]]);
+  else if (!Object.keys(dl).length && Object.values(S.mk).filter(x => x[0] === 1).length >= 80) out.push(['📝', 'Thử làm đề luyện JLPT', 'Xem mình đang ở mức nào', '#de-luyen']);
+  if (nw) out.push(['✨', `Học ${nw} thẻ mới`, 'Đủ chỉ tiêu mỗi ngày trong Cài đặt', '#hom-nay']);
+  if (!out.length) out.push(['🎮', 'Hôm nay xong rồi — chơi 1 ván cho vui', 'Đánh boss, leo tháp…', '#tro-choi']);
+  return out.slice(0, 3);
+}
+function smartHome(){
+  const xp = (S.gm || {}).xp || 0, lv = GM_LVL(xp), cur = (lv - 1) ** 2 * 120, nxt = lv ** 2 * 120, dd = gmDay(), w = wordOfDay();
+  return `<div class="panel smart"><b>🎯 Hôm nay nên học</b>${smartTips().map(s => `<a class="smt" href="${s[3]}" ${s[4] ? `data-smt="${s[4]}"` : ''}><span class="ic">${s[0]}</span><span><b>${esc(s[1])}</b><small>${esc(s[2])}</small></span><em>›</em></a>`).join('')}</div>
+  <div class="smart2">
+    <div class="panel"><div class="small muted">Cấp độ</div><b style="font-size:22px">Lv ${lv}</b><div class="bar" style="margin:6px 0"><i style="width:${Math.min(100, (xp - cur) / (nxt - cur) * 100)}%"></i></div><div class="small muted">${xp - cur}/${nxt - cur} XP lên Lv ${lv + 1}</div>
+      <div style="margin-top:8px">${GM_MS.map(m => `<div class="small">${(dd[m[0]] || 0) >= m[2] ? '✅' : '◻️'} ${m[1]} <span class="muted">${Math.min(dd[m[0]] || 0, m[2])}/${m[2]}</span></div>`).join('')}</div></div>
+    ${w ? `<div class="panel wod"><div class="small muted">📅 Từ của ngày · ${w.lv}</div><div class="jp" style="font-size:30px;line-height:1.2">${esc(w.w)} ${sayBtn(w.r)}</div><div class="jp small muted">${esc(w.r)}</div><b>${esc(w.vi)}</b>
+      <div class="small" style="margin-top:6px"><span class="jp">${esc(w.vd)}</span> ${sayBtn(w.vdk || w.vd)}<br><span class="muted">${esc(w.vdv || '')}</span></div>
+      <div class="row" style="margin-top:8px"><button class="btn" data-wod="1">Đã biết</button><button class="btn pri" data-wod="0">Học từ này</button></div></div>` : ''}
+  </div>`;
+}
+function smartHomeAfter(){
+  document.querySelectorAll('[data-smt]').forEach(a => a.onclick = () => { const v = a.dataset.smt; if (v === 'weak') { vstate.gmSrc = 'w'; saveUi(); } else if (v.startsWith('dl:')) { vstate.dlLv = v.slice(3); saveUi(); } });
+  document.querySelectorAll('[data-wod]').forEach(b => b.onclick = () => { const w = wordOfDay(); if (!w) return; markOnly(w.id, b.dataset.wod === '1'); save([w.id]); toast(b.dataset.wod === '1' ? 'Đã đánh dấu thuộc — mai có từ mới' : 'Đã thêm vào nhóm chưa thuộc để ôn'); route(); });
+}
+function skillReport(){
+  const pct = (ids) => { if (!ids.length) return 0; let k = 0; for (const id of ids) if (S.mk[id] && S.mk[id][0] === 1) k++; return Math.round(k / ids.length * 100); };
+  const lvOk = x => ['N5', 'N4', 'N3'].includes(x.lv);
+  const dlv = Object.values(S.dl || {}).flatMap(o => Object.entries(o).filter(([k]) => k !== 'all').map(([, p]) => p));
+  const nvMax = P.reduce((a, p) => a + p.dialogs.length, 0) * 3, nvGot = Object.values(S.nv || {}).reduce((a, b) => a + b, 0);
+  const sk = [
+    ['Từ vựng N5–N3', pct(V.filter(lvOk).map(v => v.id)), '#lat-the', 'Lật thẻ từ vựng'],
+    ['Kanji N5–N3', pct(K.filter(lvOk).map(k => k.id)), '#kanji', 'Học kanji'],
+    ['Câu giao tiếp', pct(PH.map(p => p.id)), '#kaiwa', 'Học câu kaiwa'],
+    ['Nói (nhập vai)', nvMax ? Math.round(nvGot / nvMax * 100) : 0, '#nhap-vai', 'Kaiwa nhập vai'],
+    ['Nói tự do', (S.td || {}).best || 0, '#noi-tu-do', 'Nói tự do'],
+    ['Đề luyện JLPT', dlv.length ? Math.round(dlv.reduce((a, b) => a + b, 0) / dlv.length) : 0, '#de-luyen', 'Đề luyện'],
+  ];
+  const weak = sk.slice().sort((a, b) => a[1] - b[1])[0];
+  return `<div class="panel"><b>📊 Điểm mạnh · điểm yếu</b>${sk.map(s => `<div style="margin-top:8px"><div class="row small" style="justify-content:space-between"><span>${s[0]}</span><b>${s[1]}%</b></div><div class="bar"><i style="width:${s[1]}%;${s[1] < 30 ? 'background:var(--again)' : ''}"></i></div></div>`).join('')}
+    <p class="small" style="margin:10px 0 0">👉 Yếu nhất: <b>${weak[0]}</b> — nên luyện <a href="${weak[2]}" style="color:var(--gold)">${weak[3]} ›</a></p></div>`;
+}
+
 /* ================= Trang Học (các module) ================= */
 views['hoc'] = () => {
+  setTimeout(smartHomeAfter, 0);
   const tp = todayPlan(), todayN = tp.due.v + tp.due.k + tp.due.p + tp.nw.v + tp.nw.k + tp.nw.p, t = dayNum(), m = S.meta;
   const streak = m.streak.last >= t - 1 ? m.streak.count : 0, known = Object.values(S.mk).filter(x => x[0] === 1).length;
   const wr = Object.keys(S.wr || {}).length;
@@ -2100,6 +2158,7 @@ views['hoc'] = () => {
   const hr = new Date().getHours(), gr = hr < 11 ? ['おはようございます','Chào buổi sáng'] : hr < 18 ? ['こんにちは','Chào buổi chiều'] : ['こんばんは','Chào buổi tối'];
   return `<section class="hero"><div class="herotx"><span class="jp">${gr[0]}</span><h2>${gr[1]}! Hôm nay học gì nào?</h2><div class="row"><a class="btn pri" href="#hom-nay">Học hôm nay${todayN ? ' · ' + todayN : ''}</a><a class="btn hero2" href="#tro-choi">🎮 Chơi game</a></div></div></section>
   <div class="stat" style="margin-bottom:14px"><div><b>${streak}</b><span>ngày liên tiếp</span></div><div><b>${known.toLocaleString('vi-VN')}</b><span>thẻ đã thuộc</span></div><div><b>${todayN}</b><span>thẻ cần ôn hôm nay</span></div></div>
+  ${smartHome()}
   <h3>Nền tảng</h3>
   <div class="mods">
     ${mod('#lo-trinh', '道', 'Lộ trình 50 bài', 'Học theo thứ tự · N5 → N4', ltDoneN() ? ltDoneN() + '/50 bài' : '')}
@@ -2959,7 +3018,7 @@ views['tien-do'] = () => {
   const lst = progList(), cnt = {};
   for (const key of Object.keys(CATS)) cnt[key] = progGroups(dk).flatMap(g => g[1]).filter(CATS[key].test).length;
   const cur = CATS[vstate.pList] ? vstate.pList : 'chua';
-  return `<h2>Tiến độ học</h2><p class="sub">Đếm theo lần bạn vuốt / chấm gần nhất: <b>thuộc rồi</b> hay <b>chưa thuộc</b>. <b>Hay quên</b> = sai từ 2 lần trở lên.</p>
+  return `<h2>Tiến độ học</h2>${skillReport()}<p class="sub">Đếm theo lần bạn vuốt / chấm gần nhất: <b>thuộc rồi</b> hay <b>chưa thuộc</b>. <b>Hay quên</b> = sai từ 2 lần trở lên.</p>
   <div class="stat"><div><b>${streak}</b><span>ngày liên tiếp</span></div><div><b>${seen.size}</b><span>thẻ đã xem</span></div><div><b>${known}</b><span>thẻ đã thuộc</span></div></div>
   <h3>14 ngày qua (thẻ ôn + câu bài tập)</h3>
   <div class="panel"><div class="chart">${days.map(d => `<div class="cbar ${d === t ? 'today' : ''}"><b>${h[d] || ''}</b><i style="height:${((h[d] || 0) / mx * 100).toFixed(0)}%"></i><span>${dayLabel(d).split('/')[0]}</span></div>`).join('')}</div></div>
