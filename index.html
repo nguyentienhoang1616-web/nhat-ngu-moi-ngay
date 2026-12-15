@@ -2224,20 +2224,21 @@ function ro2kana(s){ // romaji gõ tay → hiragana (Hepburn cơ bản)
 /* ===== Bộ nghe AI (Whisper chạy ngay trên máy, transformers.js) — chuẩn hơn bộ nghe của trình duyệt với giọng người nước ngoài ===== */
 const MIC_OK = !!SR || !!(navigator.mediaDevices && window.MediaRecorder);
 const asrAI = () => ST().asr !== 'nhanh' && !!(navigator.mediaDevices && window.MediaRecorder) || !SR;
-function asrChips(){ return `<div class="small muted" style="margin-top:6px">Cách nghe micro</div><div class="chips"><button class="chip ${asrAI() ? 'on' : ''}" data-asr="ai">🎯 Chuẩn (AI Whisper)</button>${SR ? `<button class="chip ${asrAI() ? '' : 'on'}" data-asr="nhanh">⚡ Nhanh (Google)</button>` : ''}</div><p class="small muted" style="margin:0 0 6px">${asrAI() ? (WH ? '✅ Bộ nghe AI đã sẵn sàng.' : 'Lần đầu dùng sẽ tải bộ nghe AI ~80MB (nên dùng Wi-Fi), các lần sau không tải lại. Nói xong chờ 2–5 giây để AI nghe.') : 'Nhanh, hiện chữ ngay khi nói, nhưng hay nghe sai giọng người nước ngoài.'}</p>`; }
-function asrChipsAfter(){ document.querySelectorAll('[data-asr]').forEach(b => b.onclick = () => { ST().asr = b.dataset.asr; save(); route(); }); }
+function asrChips(){ return `<div class="small muted" style="margin-top:6px">Cách nghe micro</div><div class="chips"><button class="chip ${asrAI() ? 'on' : ''}" data-asr="ai">🎯 Chuẩn (AI Whisper)</button>${SR ? `<button class="chip ${asrAI() ? '' : 'on'}" data-asr="nhanh">⚡ Nhanh (Google)</button>` : ''}</div><p class="small muted" style="margin:0 0 6px">${asrAI() ? (WH ? '✅ Bộ nghe AI đã sẵn sàng.' : 'Lần đầu tự tải bộ nghe AI 40–200MB tuỳ máy (nên dùng Wi-Fi), các lần sau không tải lại. Ngừng nói 1 giây là tự dừng, AI nghe trong 1–3 giây.') : 'Nhanh, hiện chữ ngay khi nói, nhưng hay nghe sai giọng người nước ngoài.'}</p>`; }
+function asrChipsAfter(){ if (asrAI() && !WH && navigator.onLine !== false) setTimeout(() => { const h = document.querySelector('[data-asr="ai"]'); if (h && !WREC) WH_LIVE = h.parentNode.nextElementSibling; }, 0); if (asrAI() && !WH && navigator.onLine !== false) setTimeout(() => whLoad(null).then(() => { const n = document.querySelector('[data-asr="ai"]'); if (n && n.parentNode.nextElementSibling) n.parentNode.nextElementSibling.textContent = '✅ Bộ nghe AI đã sẵn sàng.'; }).catch(() => {}), 300); document.querySelectorAll('[data-asr]').forEach(b => b.onclick = () => { ST().asr = b.dataset.asr; save(); route(); }); }
 let WH = null, WHP = null, WREC = null;
 function whLoad(live){
   if (WH) return Promise.resolve(WH);
   if (!WHP) WHP = (async () => {
     const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
-    T.env.allowLocalModels = false;
+    T.env.allowLocalModels = false; try { T.env.backends.onnx.wasm.numThreads = Math.min(8, navigator.hardwareConcurrency || 4); } catch (e) {}
     const seen = {};
     const prog = p => {
       if (p.status === 'progress' && p.total) { seen[p.file] = [p.loaded, p.total]; const v = Object.values(seen), a = v.reduce((s, x) => s + x[0], 0), b = v.reduce((s, x) => s + x[1], 0); const el = WH_LIVE; if (el && el.isConnected) el.textContent = `⏬ Đang tải bộ nghe AI (chỉ lần đầu)… ${Math.round(a / 1048576)}/${Math.round(b / 1048576)} MB`; } };
-    let gpu = false; try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) {}
+    let gpu = false; try { const ad = navigator.gpu && await navigator.gpu.requestAdapter(); gpu = !!ad; } catch (e) {}
     if (gpu) { try { WH = await T.pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', {device:'webgpu', dtype:{encoder_model:'fp32', decoder_model_merged:'q4'}, progress_callback:prog}); WH._dev = 'webgpu'; return WH; } catch (e) {} }
-    WH = await T.pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', {device:'wasm', dtype:'q8', progress_callback:prog}); WH._dev = 'wasm';
+    WH = await T.pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {device:'wasm', dtype:'q8', progress_callback:prog}); WH._dev = 'wasm'; // máy không có WebGPU: bản nhỏ 42MB cho nhanh
+    try { await WH(new Float32Array(16000), {language:'japanese', task:'transcribe', max_new_tokens:4}); } catch (e) {} // khởi động trước cho lần nói đầu nhanh
     return WH; })().catch(e => { WHP = null; throw e; });
   return WHP;
 }
@@ -2257,10 +2258,11 @@ async function whToggle(btn, live, onText, expect){
       const ac = new (window.AudioContext || window.webkitAudioContext)(), dec = await ac.decodeAudioData(await new Blob(chunks).arrayBuffer()); ac.close && ac.close();
       if (dec.duration < 0.4) { live.innerHTML = 'Ngắn quá — bấm 🎤, nói cả câu rồi mới bấm ⏹.'; return; }
       const off = new OfflineAudioContext(1, Math.ceil(dec.duration * 16000), 16000), src = off.createBufferSource(); src.buffer = dec; src.connect(off.destination); src.start();
-      const pcm = (await off.startRendering()).getChannelData(0); let peak = 0; for (let i = 0; i < pcm.length; i += 40) peak = Math.max(peak, Math.abs(pcm[i]));
+      let pcm = (await off.startRendering()).getChannelData(0); let peak = 0; for (let i = 0; i < pcm.length; i += 40) peak = Math.max(peak, Math.abs(pcm[i]));
       if (peak < 0.02) { live.innerHTML = 'Không nghe thấy tiếng — nói to hơn, cầm điện thoại gần miệng.'; return; }
+      { const th = peak * 0.08; let a = 0, b = pcm.length - 1; while (a < b && Math.abs(pcm[a]) < th) a++; while (b > a && Math.abs(pcm[b]) < th) b--; pcm = pcm.slice(Math.max(0, a - 4000), Math.min(pcm.length, b + 4000)); } // cắt khoảng lặng đầu/cuối
       const asr = await whLoad(live); live.innerHTML = '🤖 AI đang nghe lại câu bạn nói… (điện thoại yếu có thể mất 5–10 giây)';
-      const out = await asr(pcm, {language:'japanese', task:'transcribe'});
+      const out = await asr(pcm, {language:'japanese', task:'transcribe', max_new_tokens:96});
       let txt = String(out && out.text || '').trim();
       if (/ご視聴|チャンネル登録|字幕/.test(txt) && dec.duration < 6) txt = '';
       txt = txt.replace(/(^|[^0-9０-９])([0-9０-９])(?![0-9０-９])/g, (m, a, d) => a + '〇一二三四五六七八九'[+d.normalize('NFKC')]);
@@ -2268,7 +2270,15 @@ async function whToggle(btn, live, onText, expect){
     } catch (e) { ST().asr = 'nhanh'; save(); live.innerHTML = 'Không tải được bộ nghe AI (mạng yếu?) — đã chuyển sang micro nhanh, bấm 🎤 thử lại.'; }
   };
   rec.start(); btn.classList.add('on'); btn.textContent = '⏹';
-  live.innerHTML = '🎙 Đang ghi âm… nói <b>chậm, rõ, sát micro</b>. Nói xong bấm <b>⏹</b>';
+  live.innerHTML = '🎙 Đang nghe… nói <b>chậm, rõ, sát micro</b>. Ngừng nói 1 giây là tự dừng (hoặc bấm <b>⏹</b>)';
+  try { // tự dừng khi im lặng sau khi đã nói
+    const ac2 = new (window.AudioContext || window.webkitAudioContext)(), an = ac2.createAnalyser(); an.fftSize = 1024; ac2.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize), t0 = Date.now(); let spoke = 0, quiet = 0;
+    const tick = setInterval(() => { if (WREC !== rec) { clearInterval(tick); ac2.close && ac2.close(); return; }
+      an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; const rms = Math.sqrt(s / buf.length);
+      if (rms > 0.03) { spoke += 100; quiet = 0; } else if (spoke >= 300) quiet += 100;
+      if ((spoke >= 300 && quiet >= 1100) || Date.now() - t0 > 20000) { clearInterval(tick); ac2.close && ac2.close(); try { rec.stop(); } catch (e) {} } }, 100);
+  } catch (e) {}
 }
 function micToggle(btn, live, onText, expect){
   if (asrAI() || WREC) return whToggle(btn, live, onText, expect);
