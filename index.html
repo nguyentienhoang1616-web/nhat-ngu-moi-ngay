@@ -719,7 +719,7 @@ if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged 
 if (window.claude && typeof window.claude.use === 'function') window.claude.use('tts').then(t => { TTS = t; }).catch(() => {});
 let voiceWarned = false;
 let AM = {}, AU_FAIL = 0; try { AM = JSON.parse(document.getElementById('am').textContent || '{}'); } catch (e) {}
-if (!Object.keys(AM).length && /^https?:/.test(location.protocol)) fetch('am.json').then(r => r.ok ? r.json() : {}).then(j => { if (j && typeof j === 'object') AM = j; }).catch(() => {}); // bảng tra giọng tải ngầm → app mở nhanh hơn
+if (!Object.keys(AM).length && /^https?:/.test(location.protocol)) fetch('am.json').then(r => r.ok ? r.json() : {}).then(j => { if (j && typeof j === 'object') { AM = j; if (/cai-dat/.test(location.hash) && typeof route === 'function') route(); } }).catch(() => {}); // bảng tra giọng tải ngầm → app mở nhanh hơn
 window.AU_EL = null;
 function auKey(s){ s = String(s).trim(); let a = 2166136261, b = 0x5bd1e995; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 16777619) >>> 0; } return a.toString(16).padStart(8, '0') + (b & 0xff).toString(16).padStart(2, '0'); }
 function auPlay(list, rate, fallback){ // phát giọng neural tạo sẵn (am/*.mp3); thiếu file thì dùng giọng của máy
@@ -958,7 +958,7 @@ function renderSearch(){
 
 /* ---- Cài đặt ---- */
 let resetArmed = false;
-views['cai-dat'] = () => { const s = ST(); return `<h2>Cài đặt</h2>
+views['cai-dat'] = () => { const s = ST(); return `<h2>Cài đặt</h2>${offPanel()}
   <div class="panel">
     <div class="field"><label for="sNV">Từ vựng mới mỗi ngày</label><input id="sNV" type="number" min="0" max="100" value="${s.newV}"></div>
     <div class="field"><label for="sNK">Kanji mới mỗi ngày</label><input id="sNK" type="number" min="0" max="50" value="${s.newK}"></div>
@@ -976,6 +976,7 @@ views['cai-dat'] = () => { const s = ST(); return `<h2>Cài đặt</h2>
   <h3>Xoá tiến độ</h3><p class="small muted">Xoá mọi thẻ đã học, chuỗi ngày, số liệu. Không lấy lại được.</p><button class="btn ghost" id="reset">${resetArmed ? 'Bấm lần nữa để xoá hẳn' : 'Xoá tiến độ'}</button>
   <h3>Nguồn dữ liệu</h3><p class="small muted">Danh sách từ JLPT: Jonathan Waller (tanos.co.uk, CC BY) qua open-anki-jlpt-decks. Kanji: KANJIDIC2 (EDRDG, CC BY-SA) và kanji-data. Nghĩa tiếng Việt, câu ví dụ, mẹo nhớ và kaiwa do Claude soạn và soát lại; có thể còn sót lỗi nhỏ.</p>`; };
 views['cai-dat'].after = () => {
+  document.querySelectorAll('[data-off]').forEach(b => b.onclick = () => offGet(b.dataset.off, b));
   const s = ST(), num = (id, k, max) => { $(id).onchange = e => { s[k] = Math.max(0, Math.min(max, parseInt(e.target.value, 10) || 0)); save(); }; };
   num('#sNV', 'newV', 100); num('#sNK', 'newK', 50); num('#sNP', 'newP', 50);
   $('#sRo').onchange = e => { s.romaji = e.target.checked; save(); };
@@ -2507,6 +2508,32 @@ function ddShow(){
   if (D.pause) return;
   sayThen(it.say, () => { if (!live()) return; setTimeout(() => { if (!live()) return; $('#ddVi').style.opacity = 1;
     sayVi(it.vi, () => { if (!live()) return; setTimeout(() => { if (!live()) return; sayThen(it.say, () => { if (!live()) return; setTimeout(() => { if (live()) { D.k++; ddShow(); } }, 900); }); }, 400); }); }, 2000); });
+}
+
+/* ================= Tải giọng về máy để nghe không cần mạng (16/12/2026) ================= */
+function offPacks(){
+  const f = arr => [...new Set(arr.map(s => AM[auKey(s)]).filter(Boolean))];
+  return [
+    ['kaiwa', '💬 Kaiwa + hội thoại', f(PH.map(x => x.jp).concat(P.flatMap(s => s.dialogs.flatMap(d => d.lines.map(l => l[2])))))],
+    ['n54', '🔤 Từ N5–N4 + nghĩa Việt + câu ví dụ', f(V.filter(v => v.lv === 'N5' || v.lv === 'N4').flatMap(v => [v.r, 'vi:' + gmShort(v.vi), v.vd]))],
+    ['n3', '🔤 Từ N3 + nghĩa Việt', f(V.filter(v => v.lv === 'N3').flatMap(v => [v.r, 'vi:' + gmShort(v.vi), v.vd]))],
+    ['thi', '🎧 Đề nghe JLPT + từ hay ra thi', f(Object.values(NGT).flat().flatMap(ngtSeq).concat(Object.values(THT).flat().flatMap(x => [x[1], 'vi:' + gmShort(x[2])])))],
+  ];
+}
+function offPanel(){
+  if (!/^https?:/.test(location.protocol) || !('caches' in window) || !Object.keys(AM).length) return '';
+  return `<div class="panel" style="margin-top:12px"><b>📥 Tải giọng về máy (nghe không cần mạng)</b><div class="small muted" style="margin:4px 0 8px">Nên dùng Wi-Fi. Đã tải thì đi tàu, mất sóng vẫn nghe được giọng Nhật rõ. Mỗi file ~10–25KB.</div>
+    ${offPacks().map(p => `<div class="row" style="justify-content:space-between;margin-top:6px"><span class="small">${p[1]} · ${p[2].length} file (~${Math.round(p[2].length * 16 / 1024)}MB)</span><button class="btn" data-off="${p[0]}">Tải</button></div>`).join('')}
+    <div class="small" id="offSt" style="margin-top:8px"></div></div>`;
+}
+async function offGet(key, btn){
+  const pk = offPacks().find(p => p[0] === key); if (!pk) return; const files = pk[2], st = $('#offSt');
+  const c = await caches.open('nhat-ngu-am'); let done = 0, skip = 0, fail = 0, i = 0; btn.disabled = true;
+  const one = async () => { while (i < files.length) { const f = files[i++], path = new URL('am/' + f + '.mp3', location.href).pathname;
+      try { if (await c.match(path)) skip++; else { const r = await fetch('am/' + f + '.mp3'); if (r.ok) await c.put(path, r); else fail++; } } catch (e) { fail++; }
+      done++; if (done % 20 === 0 || done === files.length) st.textContent = `⏬ ${pk[1]}: ${done}/${files.length}${fail ? ' · lỗi ' + fail : ''}`; } };
+  await Promise.all([one(), one(), one(), one(), one(), one()]);
+  st.textContent = `✅ Xong ${pk[1]}: ${files.length - fail}/${files.length} file đã có trong máy${fail ? ' (' + fail + ' file lỗi — bấm Tải lại khi mạng ổn)' : ''}`; btn.disabled = false; btn.textContent = 'Tải lại';
 }
 
 /* ================= Trang Học (các module) ================= */
