@@ -2106,6 +2106,7 @@ function wordOfDay(){
 function smartTips(){
   const tp = todayPlan(), t = dayNum(), out = [], due = tp.due.v + tp.due.k + tp.due.p, nw = tp.nw.v + tp.nw.k + tp.nw.p;
   if (due) out.push(['🔁', `Ôn ${due} thẻ đến hạn`, 'Ôn đúng lúc sắp quên là nhớ lâu nhất', '#hom-nay']);
+  const pxBad = Object.values(S.px || {}).filter(x => x < 70).length; if (pxBad >= 3) out.push(['⚡', `Nói lại ${pxBad} câu phản xạ chưa đạt`, 'App hỏi lại các câu bạn nói chưa chuẩn trước', '#phan-xa']);
   const weak = gmWeak().length; if (weak >= 4) out.push(['⚠️', `Ôn ${weak} từ hay sai bằng trò chơi`, 'App ưu tiên hỏi lại những từ bạn sai nhiều', '#tro-choi', 'weak']);
   const lastTalk = Math.max((S.td || {}).last || 0, S.nvLast || 0, S.pxLast || 0, S.shLast || 0);
   if (t - lastTalk >= 2) out.push(['🗣️', lastTalk ? `${t - lastTalk} ngày chưa luyện nói` : 'Thử luyện nói 5 câu', 'Nói tự do: app hỏi, bạn tự trả lời bằng mic', '#noi-tu-do']);
@@ -2116,6 +2117,7 @@ function smartTips(){
   if (t - (S.ngLast || 0) >= 3) out.push(['🎧', 'Luyện nghe 1 đoạn hội thoại', 'Nghe giọng thật, không nhìn chữ', '#nghe-hieu']);
   if (nw) out.push(['✨', `Học ${nw} thẻ mới`, 'Đủ chỉ tiêu mỗi ngày trong Cài đặt', '#hom-nay']);
   if (!out.length) out.push(['🎮', 'Hôm nay xong rồi — chơi 1 ván cho vui', 'Đánh boss, leo tháp…', '#tro-choi']);
+  if (!S.meta.lvEst) out.unshift(['🧭', 'Kiểm tra trình độ (3 phút)', 'App tự chọn cấp học hợp với bạn', '#xep-lop']);
   return out.slice(0, 3);
 }
 function smartHome(){
@@ -2150,7 +2152,8 @@ function skillReport(){
   ];
   const weak = sk.slice().sort((a, b) => a[1] - b[1])[0];
   return `<div class="panel"><b>📊 Điểm mạnh · điểm yếu</b>${sk.map(s => `<div style="margin-top:8px"><div class="row small" style="justify-content:space-between"><span>${s[0]}</span><b>${s[1]}%</b></div><div class="bar"><i style="width:${s[1]}%;${s[1] < 30 ? 'background:var(--again)' : ''}"></i></div></div>`).join('')}
-    <p class="small" style="margin:10px 0 0">👉 Yếu nhất: <b>${weak[0]}</b> — nên luyện <a href="${weak[2]}" style="color:var(--gold)">${weak[3]} ›</a></p></div>`;
+    <p class="small" style="margin:10px 0 0">🧭 Trình độ: <b>${S.meta.lvEst ? esc(S.meta.lvEst.lv) : 'chưa kiểm tra'}</b> · <a href="#xep-lop" style="color:var(--gold)">${S.meta.lvEst ? 'kiểm tra lại' : 'kiểm tra ngay'} ›</a></p>
+    <p class="small" style="margin:6px 0 0">👉 Yếu nhất: <b>${weak[0]}</b> — nên luyện <a href="${weak[2]}" style="color:var(--gold)">${weak[3]} ›</a></p></div>`;
 }
 
 
@@ -2274,6 +2277,50 @@ function shEnd(X){
     ${bad.length ? `<div class="rvtr" style="text-align:left"><b>Câu cần nói lại</b>${bad.map(([l, s]) => `<div class="rvtl"><div class="jp">${esc(l[2])} <button class="rvsay" data-say="${esc(l[2])}">🔊</button></div><div class="small muted">${esc(l[4])} · ${s} điểm</div></div>`).join('')}</div>` : ''}</div>`;
   $('#sFoot').innerHTML = `<div class="row" style="justify-content:center"><button class="btn" id="gmBack">Thoát</button><button class="btn pri" id="gmAgain">Luyện lại đoạn này</button></div>`;
   $('#gmBack').onclick = endSession; $('#gmAgain').onclick = () => shStart(X.si, X.di);
+}
+
+/* ================= Kiểm tra trình độ (16/12/2026): 5 câu mỗi cấp N5→N1, đạt 4/5 lên cấp tiếp ================= */
+const XL_LV = ['N5', 'N4', 'N3', 'N2', 'N1'];
+views['xep-lop'] = () => {
+  const r = S.meta.lvEst;
+  return `<h2>🧭 Kiểm tra trình độ</h2><p class="sub">Khoảng 3–5 phút. Bắt đầu từ N5, mỗi cấp 5 câu (đọc kanji, từ vựng, ngữ pháp). Đúng từ 4/5 thì lên cấp khó hơn. Xong app tự chọn cấp học phù hợp cho bạn ở Từ vựng, Kanji, Trò chơi và Đề luyện.</p>
+  ${r ? `<div class="panel"><b>Kết quả lần trước: ${esc(r.lv)}</b><div class="small muted">${esc(r.note || '')}</div></div>` : ''}
+  <div class="row" style="margin:12px 0"><button class="btn pri" id="xlGo">🧭 ${r ? 'Kiểm tra lại' : 'Bắt đầu kiểm tra'}</button></div>
+  <p class="small muted">Không biết thì chọn bừa cũng được — làm thật để app đoán đúng trình độ.</p>`;
+};
+views['xep-lop'].after = () => { $('#xlGo').onclick = xlStart; };
+function xlPick(lv){
+  const qs = (DT[lv] || []).filter(q => ['doc-kanji', 'tu-ngu-canh', 'ngu-phap', 'dong-nghia', 'viet-kanji'].includes(q.loai));
+  return shuffle(qs).slice(0, 5);
+}
+function xlStart(){ SES = {quiz:true, xl:{li:0, qs:xlPick('N5'), k:0, ok:0, res:[]}}; gmOpen(); gmBegin(); xlQ(); }
+function xlQ(){
+  const X = SES?.xl; if (!X) return;
+  const lv = XL_LV[X.li];
+  if (X.k >= X.qs.length) {
+    X.res.push([lv, X.ok]);
+    if (X.ok >= 4 && X.li < XL_LV.length - 1) { X.li++; X.qs = xlPick(XL_LV[X.li]); X.k = 0; X.ok = 0; toast('Đạt ' + lv + ' — sang ' + XL_LV[X.li]); }
+    else return xlEnd(X);
+  }
+  const q = X.qs[X.k], L = XL_LV[X.li];
+  $('#sBar').style.width = ((X.li * 5 + X.k) / 25 * 100) + '%'; $('#sCount').textContent = 'Trình độ ' + L + ' · ' + (X.k + 1) + '/5';
+  $('#sBody').innerHTML = `<div class="gmq" style="padding:16px"><div class="small muted">${L} · ${esc((DT_LOAI[q.loai] || ['', q.loai])[1])}</div><div class="jp" style="font-size:20px;margin-top:8px">${esc(q.de).replace(/【(.*?)】/, '<u><b>$1</b></u>')}</div></div>
+    <div class="dtopts">${q.lc.map((o, i) => `<button class="gmopt jp" data-i="${i}">${esc(o)}</button>`).join('')}<button class="gmopt" data-i="-1">🤷 Không biết</button></div>`;
+  $('#sFoot').innerHTML = '';
+  $('#sBody').querySelectorAll('.gmopt').forEach(b => b.onclick = () => { if (+b.dataset.i === q.dap) X.ok++; X.k++; xlQ(); });
+}
+function xlEnd(X){
+  const passed = X.res.filter(r => r[1] >= 4).map(r => r[0]), top = passed[passed.length - 1];
+  const learn = top ? (top === 'N1' ? 'N1' : XL_LV[XL_LV.indexOf(top) + 1]) : 'N5';
+  const note = top ? `Đã vững ${top}. Nên học ${learn}${learn === 'N1' && top === 'N1' ? ' (ôn nâng cao)' : ''}.` : (X.res[0][1] >= 2 ? 'Đang ở giữa N5 — học chắc N5 trước.' : 'Mới bắt đầu — học bảng chữ cái và N5 trước.');
+  S.meta.lvEst = {lv: learn, top: top || '', note, at: dayNum()};
+  for (const k of ['vLv', 'kLv', 'gmLv', 'dlLv']) vstate[k] = learn; saveUi(); save([]);
+  sfx('win'); $('#sBar').style.width = '100%';
+  $('#sBody').innerHTML = `<div class="empty" style="margin:auto"><div style="font-size:54px">🧭</div><h2>Nên học: ${learn}</h2><p>${esc(note)}</p>
+    <div class="small" style="margin-top:8px">${X.res.map(r => `${r[0]}: ${r[1]}/5 ${r[1] >= 4 ? '✅' : '❌'}`).join(' · ')}</div>
+    <p class="small muted" style="margin-top:8px">App đã chuyển Từ vựng, Kanji, Trò chơi, Đề luyện sang cấp ${learn}.${!top && X.res[0][1] < 2 ? ' Gợi ý: vào mục Bảng chữ cái trước.' : ''}</p></div>`;
+  $('#sFoot').innerHTML = `<div class="row" style="justify-content:center"><button class="btn pri" id="gmBack">Về trang Học</button></div>`;
+  $('#gmBack').onclick = () => { endSession(); location.hash = 'hoc'; };
 }
 
 /* ================= Trang Học (các module) ================= */
@@ -3299,10 +3346,15 @@ initSync();
 
   const cv = document.createElement('canvas'); cv.id = 'sakura'; document.body.appendChild(cv);
   const ctx = cv.getContext('2d'); let W, H, P = [], run = false, last = 0;
-  const fit = () => { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+  const fit = () => { const d = Math.min(1.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
   const mk = top => ({x:Math.random() * W, y:top ? -20 - Math.random() * H * .3 : Math.random() * H, s:6 + Math.random() * 7, vy:.35 + Math.random() * .55, vx:-.2 + Math.random() * .5, a:Math.random() * 6.28, va:(Math.random() - .5) * .04, w:Math.random() * 6.28, c:['#f8bbd0','#f48fb1','#fce4ec','#f9c6d6'][Math.floor(Math.random() * 4)]});
   const petal = p => { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.scale(1, Math.abs(Math.cos(p.w)) * .7 + .3); ctx.globalAlpha = .82; ctx.fillStyle = p.c; const s = p.s; ctx.beginPath(); ctx.moveTo(0, -s); ctx.bezierCurveTo(s*.9, -s*.7, s*.7, s*.6, 0, s); ctx.bezierCurveTo(-s*.7, s*.6, -s*.9, -s*.7, -s*.15, -s*.9); ctx.lineTo(0, -s*.7); ctx.closePath(); ctx.fill(); ctx.restore(); };
-  const frame = t => { if (!run) return; const dt = Math.min(3, (t - last) / 16.7 || 1); last = t; ctx.clearRect(0, 0, W, H);
+  const STUDY = document.getElementById('study'), MOB = matchMedia('(pointer: coarse)').matches; let idle = false;
+  const frame = t => { if (!run) return;
+    if ((STUDY && !STUDY.hidden) || (typeof WREC !== 'undefined' && WREC)) { if (!idle) { idle = true; ctx.clearRect(0, 0, W, H); } setTimeout(() => requestAnimationFrame(frame), 400); return; } // đang luyện / mic đang nghe → nhường máy
+    if (idle) { idle = false; last = t; }
+    if (MOB && t - last < 30) return requestAnimationFrame(frame); // điện thoại: ~30 hình/giây là đủ mượt, đỡ nóng máy
+    const dt = Math.min(3, (t - last) / 16.7 || 1); last = t; ctx.clearRect(0, 0, W, H);
     for (const p of P) { p.w += .03 * dt; p.y += p.vy * dt; p.x += (p.vx + Math.sin(p.w) * .6) * dt; p.a += p.va * dt; if (p.y > H + 20 || p.x < -30 || p.x > W + 30) Object.assign(p, mk(true)); petal(p); }
     requestAnimationFrame(frame); };
   const want = () => { const s = typeof ST === 'function' ? ST() : {}; return s.sakura !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches; };
