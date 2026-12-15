@@ -714,11 +714,13 @@ let voiceWarned = false;
 function say(text, retry){
   if (!text) return;
   if (!jaVoice && 'speechSynthesis' in window && !retry) { pickVoice(); if (!jaVoice && !speechSynthesis.getVoices().length) { setTimeout(() => say(text, true), 700); return; } }
+  if (TTS) { try { speechSynthesis.cancel(); } catch (e) {} TTS.speak(text, {language:'ja-JP', rate:ST().rate}).catch(() => {}); return; }
   if (jaVoice) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.voice = jaVoice; u.rate = ST().rate; speechSynthesis.speak(u); return; } catch (e) {} }
   if (TTS) { TTS.speak(text, {language:'ja-JP', rate:ST().rate}).catch(() => toast('Không phát được âm thanh')); return; }
   if (!voiceWarned) { voiceWarned = true; toast('Máy này chưa có giọng đọc tiếng Nhật. Hãy mở bằng Chrome/Edge hoặc cài giọng Nhật trong cài đặt máy.'); }
 }
 function sayLines(lines){
+  if (TTS) { TTS.speak(lines.map(t => ({text:t, language:'ja-JP'})), {rate:ST().rate}).catch(() => {}); return; }
   if (jaVoice) { try { speechSynthesis.cancel(); lines.forEach(t => { const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.voice = jaVoice; u.rate = ST().rate; speechSynthesis.speak(u); }); return; } catch (e) {} }
   if (TTS) { TTS.speak(lines.map(t => ({text:t, language:'ja-JP'})), {rate:ST().rate}).catch(() => {}); return; }
   say(lines[0]);
@@ -1964,7 +1966,7 @@ function dlEnd(D){
 }
 
 /* ================= Nói tự do (16/12/2026): app hỏi ngẫu nhiên, người học tự trả lời bằng mic, cuối buổi nhận xét ================= */
-const TD = RAW.tudo || [];
+const TD = RAW.tudo || [], TDKS = RAW.tudo_ks || {};
 const TD_NHOM = {'ban-than':'Bản thân, gia đình', 'cuoc-song':'Cuộc sống', 'cong-viec':'Công việc', 'so-thich':'Sở thích', 'nhat-ban':'Nước Nhật', 'y-kien':'Ý kiến, lý do'};
 views['noi-tu-do'] = () => {
   const lv = vstate.tdLv || 'N5', nh = vstate.tdNh || '', n = vstate.tdN || 8, H = S.td || {};
@@ -1976,6 +1978,7 @@ views['noi-tu-do'] = () => {
   <p class="small">Cứ nói ghép từ cũng được, app vẫn tính ý đúng. Muốn câu tự nhiên hơn thì gắn <b>chữ nối</b> sau mỗi từ rồi kết bằng です/ます:</p>
   <div class="tdcks"><span class="tdck"><span class="jp">わたし<b>は</b></span><small>nói về tôi</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">日曜日<b>に</b></span><small>vào lúc</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">友達<b>と</b></span><small>với ai</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">大阪<b>で</b></span><small>ở đâu</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">ラーメン<b>を</b></span><small>cái gì</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">食べ<b>ました</b></span><small>đã làm</small></span></div>
   <p class="small muted">わたし 日曜日 友達 大阪 ラーメン 食べた (ghép từ) → わたしは日曜日に友達と大阪でラーメンを食べました。 · Đi đâu thì dùng へ/に: 大阪へ行きます. Danh từ cuối câu thì thêm です: 学生です.</p></details>
+  ${Object.keys(TDKS).length ? `<div class="small muted" style="margin-top:8px">Người Nhật hỏi bằng giọng</div><div class="chips"><button class="chip ${vstate.tdKs ? '' : 'on'}" data-tdk="0">Tiếng chuẩn</button><button class="chip ${vstate.tdKs ? 'on' : ''}" data-tdk="1">Kansai · Osaka-ben</button></div>` : ''}
   <div class="small muted" style="margin-top:8px">Mức câu hỏi</div><div class="chips">${['N5', 'N4', 'N3'].map(l => `<button class="chip ${l === lv ? 'on' : ''}" data-tdl="${l}">${l === 'N5' ? 'Dễ · N5' : l === 'N4' ? 'Vừa · đến N4' : 'Khó · đến N3'}</button>`).join('')}</div>
   <div class="small muted">Chủ đề</div><div class="chips"><button class="chip ${nh ? '' : 'on'}" data-tdn="">🎲 Ngẫu nhiên tất cả</button>${Object.entries(TD_NHOM).map(([k, v]) => `<button class="chip ${k === nh ? 'on' : ''}" data-tdn="${k}">${v}</button>`).join('')}</div>
   <div class="small muted">Số câu một buổi</div><div class="chips">${[5, 8, 12].map(k => `<button class="chip ${k === n ? 'on' : ''}" data-tdc="${k}">${k} câu</button>`).join('')}</div>
@@ -1985,12 +1988,14 @@ views['noi-tu-do'] = () => {
 views['noi-tu-do'].after = () => {
   document.querySelectorAll('[data-tdl]').forEach(b => b.onclick = () => { vstate.tdLv = b.dataset.tdl; saveUi(); route(); });
   document.querySelectorAll('[data-tdn]').forEach(b => b.onclick = () => { vstate.tdNh = b.dataset.tdn; saveUi(); route(); });
+  document.querySelectorAll('[data-tdk]').forEach(b => b.onclick = () => { vstate.tdKs = b.dataset.tdk === '1'; saveUi(); route(); });
   document.querySelectorAll('[data-tdc]').forEach(b => b.onclick = () => { vstate.tdN = +b.dataset.tdc; saveUi(); route(); });
   if ($('#tdGo')) $('#tdGo').onclick = tdStart;
 };
 function tdStart(){
   const lv = vstate.tdLv || 'N5', nh = vstate.tdNh || '', n = vstate.tdN || 8, seen = new Set((S.td || {}).seen || []);
   let pool = shuffle(TD.filter(q => (lv === 'N3' || q.lv === 'N5' || (lv === 'N4' && q.lv === 'N4')) && (!nh || q.nhom === nh)));
+  if (vstate.tdKs) pool = pool.filter(q => TDKS[q.q]).map(q => { const k = TDKS[q.q]; return {...q, std:q.q, stdv:q.qv, q:k.ks, qk:k.ksk, them:k.them_ks || q.them, themk:k.them_ksk || q.themk, lich:'than-mat'}; });
   pool = [...pool.filter(q => !seen.has(q.q)), ...pool.filter(q => seen.has(q.q))];
   SES = {quiz:true, td:{qs:pool.slice(0, n), k:0, log:[], lv}}; gmOpen(); gmBegin();
   $('#sCount').textContent = 'Nói tự do'; $('#sBody').innerHTML = `<div class="rvchat novi" id="rvC"></div>`;
@@ -2050,7 +2055,7 @@ function tdEnd(T){
   for (const e of T.log) {
     const c = tdCheck(e, T.lv); sum += c.sc;
     if (!e.follow && (!e.heard || c.sc < 100)) for (const v of rvWords(e.q.a).filter(v => rvLearnOk(v, e.q.ak))) { const r2 = spNorm(k2h(String(v.r).split(/[;；、]/)[0])); if (!spNorm(toKanaGuess(e.heard || '')).includes(r2)) learn.set(v.id, v); }
-    rows.push(`<div class="rvrv"><div class="small muted">${e.follow ? '↪ Hỏi thêm' : 'Người Nhật hỏi'}</div><div class="jp"><b>${esc(e.follow ? e.q.them : e.q.q)}</b> <button class="rvsay" data-say="${esc(e.follow ? e.q.themk : e.q.qk)}">🔊</button></div><div class="small">→ ${esc(e.follow ? e.q.themv : e.q.qv)}</div>
+    rows.push(`<div class="rvrv"><div class="small muted">${e.follow ? '↪ Hỏi thêm' : 'Người Nhật hỏi'}</div><div class="jp"><b>${esc(e.follow ? e.q.them : e.q.q)}</b> <button class="rvsay" data-say="${esc(e.follow ? e.q.themk : e.q.qk)}">🔊</button></div><div class="small">→ ${esc(e.follow ? e.q.themv : e.q.qv)}</div>${e.q.std && !e.follow ? `<div class="small muted">Giọng Kansai · tiếng chuẩn: <span class="jp">${esc(e.q.std)}</span></div>` : ''}
       ${e.heard ? `<div style="margin-top:4px">🎤 Bạn nói: <b class="jp">${esc(e.heard)}</b></div>` : ''}
       ${e.heard && c.hit && c.hit.length ? `<div class="small" style="color:var(--good)">✔ Ý đúng — bạn đã dùng: ${c.hit.map(v => esc(v.w)).join('、')}</div>` : ''}
       ${c.notes.length ? `<ul>${c.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '<div class="small" style="color:var(--good)">👍 Trả lời đủ ý, câu tự nhiên.</div>'}
