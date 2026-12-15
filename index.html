@@ -765,7 +765,7 @@ function route(){
   const h = (location.hash || '#hoc').slice(1);
   const name = views[h] ? h : 'hoc';
   $('#modal').hidden = true;
-  const tabOf = name === 'hom-nay' ? 'lat-the' : name === 'chu-de' ? 'tu-vung' : name.startsWith('kaiwa') || name === 'nhap-vai' || name === 'noi-tu-do' || name === 'nghe-hieu' || name === 'phan-xa' ? 'kaiwa' : ['lat-the', 'tu-vung', 'kanji'].includes(name) ? name : 'hoc';
+  const tabOf = name === 'hom-nay' ? 'lat-the' : name === 'chu-de' ? 'tu-vung' : name.startsWith('kaiwa') || name === 'nhap-vai' || name === 'noi-tu-do' || name === 'nghe-hieu' || name === 'phan-xa' || name === 'shadowing' ? 'kaiwa' : ['lat-the', 'tu-vung', 'kanji'].includes(name) ? name : 'hoc';
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === tabOf));
   const vw = $('#view'), moved = vw.dataset.on !== name; vw.dataset.on = name;
   vw.innerHTML = views[name]();
@@ -886,6 +886,7 @@ views['kanji'].after = () => {
 
 /* ---- Kaiwa ---- */
 views['kaiwa'] = () => `<h2>Kaiwa thực tế</h2><p class="sub">${P.length} tình huống sống và làm việc ở Nhật · ${PH.length} câu + hội thoại mẫu. Có cả câu người Nhật hay nói với bạn, để luyện nghe hiểu.</p>
+  <a class="rvhero" href="#shadowing"><span class="gmic">影</span><div><b>🔁 Shadowing — nói đuổi theo</b><span>App đọc từng câu, mic tự bật, bạn nói theo · rảnh tay vừa làm vừa luyện</span></div><em>›</em></a>
   <a class="rvhero" href="#phan-xa"><span class="gmic">速</span><div><b>⚡ Phản xạ nói</b><span>Thấy câu tiếng Việt → nói ngay tiếng Nhật · AI chấm · hơn 1.000 câu</span></div><em>›</em></a>
   <a class="rvhero" href="#nghe-hieu"><span class="gmic">聴</span><div><b>🎧 Luyện nghe hiểu</b><span>Nghe hội thoại giọng Nhật thật, không chữ · chọn ý đúng · giống 聴解 JLPT</span></div><em>›</em></a>
   <a class="rvhero" href="#nhap-vai"><span class="gmic">演</span><div><b>Kaiwa nhập vai</b><span>Người Nhật hỏi — bạn trả lời (chọn câu hoặc nói vào micro) · có gợi ý</span></div><em>›</em></a>
@@ -2106,7 +2107,7 @@ function smartTips(){
   const tp = todayPlan(), t = dayNum(), out = [], due = tp.due.v + tp.due.k + tp.due.p, nw = tp.nw.v + tp.nw.k + tp.nw.p;
   if (due) out.push(['🔁', `Ôn ${due} thẻ đến hạn`, 'Ôn đúng lúc sắp quên là nhớ lâu nhất', '#hom-nay']);
   const weak = gmWeak().length; if (weak >= 4) out.push(['⚠️', `Ôn ${weak} từ hay sai bằng trò chơi`, 'App ưu tiên hỏi lại những từ bạn sai nhiều', '#tro-choi', 'weak']);
-  const lastTalk = Math.max((S.td || {}).last || 0, S.nvLast || 0, S.pxLast || 0);
+  const lastTalk = Math.max((S.td || {}).last || 0, S.nvLast || 0, S.pxLast || 0, S.shLast || 0);
   if (t - lastTalk >= 2) out.push(['🗣️', lastTalk ? `${t - lastTalk} ngày chưa luyện nói` : 'Thử luyện nói 5 câu', 'Nói tự do: app hỏi, bạn tự trả lời bằng mic', '#noi-tu-do']);
   const dl = S.dl || {}; let worst = null;
   for (const [lv, o] of Object.entries(dl)) for (const [k, p] of Object.entries(o)) if (k !== 'all' && DT_LOAI[k] && p < 60 && (!worst || p < worst[2])) worst = [lv, k, p];
@@ -2210,6 +2211,71 @@ function pxEnd(X){
   $('#gmBack').onclick = endSession; $('#gmAgain').onclick = pxStart;
 }
 
+/* ================= Shadowing (16/12/2026): nghe 1 câu → tự bật mic → nói theo → chấm → câu tiếp ================= */
+function sayThen(text, cb){ // đọc xong mới gọi cb (dùng cho luồng tự động)
+  let fired = false; const go = () => { if (fired) return; fired = true; cb(); };
+  const est = 900 + text.length * 190 * (0.9 / Math.max(.5, ST().rate));
+  say(text);
+  if (!TTS && AM[auKey(text)] && window.AU_EL) { const el = AU_EL, h = () => { el.removeEventListener('ended', h); setTimeout(go, 250); }; el.addEventListener('ended', h); setTimeout(go, est * 2.5); }
+  else setTimeout(go, est);
+}
+views['shadowing'] = () => {
+  const g = vstate.shG == null ? '' : String(vstate.shG), H = S.sh || {}, hide = !!vstate.shHide;
+  const ds = []; P.forEach((s, si) => { if (g === '' || String(si) === g) s.dialogs.forEach((d, di) => ds.push([si, di, d, s])); });
+  return `<p class="small" style="margin:6px 0 0"><a href="#kaiwa" style="color:var(--ai)">‹ Kaiwa</a></p><h2>🔁 Shadowing — nói đuổi theo</h2>
+  <p class="sub">Cách luyện nói người học giỏi hay dùng: app đọc từng câu của hội thoại, <b>mic tự bật</b>, bạn <b>nói lại y như vậy</b> (cả ngữ điệu, tốc độ). Đạt thì tự sang câu sau. Không cần bấm gì nhiều — rảnh tay vừa làm vừa luyện được.</p>
+  ${asrChips()}
+  <div class="row" style="margin:6px 0"><button class="chip ${hide ? '' : 'on'}" data-shh="0">👀 Hiện chữ (dễ)</button><button class="chip ${hide ? 'on' : ''}" data-shh="1">🙈 Ẩn chữ (khó)</button></div>
+  <div class="small muted">Tình huống</div><div class="chips"><button class="chip ${g === '' ? 'on' : ''}" data-shg="">🎲 Tất cả</button>${P.map((s, i) => `<button class="chip ${g === String(i) ? 'on' : ''}" data-shg="${i}">${esc(s.title)}</button>`).join('')}</div>
+  <div class="list" style="margin-top:10px">${ds.slice(0, 60).map(([si, di, d, s]) => { const k = si + '_' + di, sc = H[k]; return `<button class="item" data-sh="${k}" style="text-align:left;width:100%"><div style="flex:1"><b>${esc(d.title)}</b><div class="small muted">${esc(s.title)} · ${d.lines.length} câu</div></div><span class="small" style="color:${sc >= 80 ? 'var(--good)' : sc != null ? 'var(--hard)' : 'var(--muted)'}">${sc != null ? sc + ' điểm' : 'chưa luyện'}</span></button>`; }).join('')}</div>
+  ${ds.length > 60 ? `<p class="small muted">Hiện 60/${ds.length} đoạn — chọn tình huống để xem hết.</p>` : ''}`;
+};
+views['shadowing'].after = () => {
+  asrChipsAfter();
+  document.querySelectorAll('[data-shg]').forEach(b => b.onclick = () => { vstate.shG = b.dataset.shg; saveUi(); route(); });
+  document.querySelectorAll('[data-shh]').forEach(b => b.onclick = () => { vstate.shHide = b.dataset.shh === '1'; saveUi(); route(); });
+  document.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const [si, di] = b.dataset.sh.split('_').map(Number); shStart(si, di); });
+};
+function shStart(si, di){
+  if (!MIC_OK) return toast('Máy này chưa dùng được micro');
+  const d = P[si].dialogs[di];
+  SES = {quiz:true, sh:{si, di, d, k:0, sc:[], tries:0}}; gmOpen(); gmBegin(); shLine();
+}
+function shLine(){
+  const X = SES?.sh; if (!X) return;
+  if (X.k >= X.d.lines.length) return shEnd(X);
+  const l = X.d.lines[X.k], hide = !!vstate.shHide, it = {jp:l[2], kana:l[3]};
+  $('#sBar').style.width = (X.k / X.d.lines.length * 100) + '%'; $('#sCount').textContent = 'Shadowing · ' + (X.k + 1) + '/' + X.d.lines.length;
+  $('#sBody').innerHTML = `<div class="small muted" style="text-align:center">${esc(X.d.title)}</div>
+    <div class="gmq" style="padding:20px"><div class="small muted">${esc(l[1])}</div>
+    <div class="jp" style="font-size:24px;margin-top:6px;${hide ? 'filter:blur(7px)' : ''}" id="shJp">${esc(l[2])}</div><div class="jp small muted" style="${hide ? 'filter:blur(6px)' : ''}">${esc(l[3])}</div><div class="small" style="margin-top:6px">${esc(l[4])}</div></div>
+    <div style="text-align:center;margin-top:14px"><button class="mic" id="shMic" aria-label="Bấm để nói">🎤</button></div><div class="small muted" id="shLive" style="text-align:center;min-height:40px">🔊 Nghe…</div><div id="shRes"></div>`;
+  $('#sFoot').innerHTML = `<div class="row" style="justify-content:center"><button class="btn" id="shRe">🔊 Nghe lại</button><button class="btn" id="shSkip">Bỏ qua ›</button></div>`;
+  const myK = X.k, alive = () => SES?.sh === X && X.k === myK;
+  const listen = () => { if (!alive()) return; $('#shLive').textContent = '🎙 Nói theo đi…'; micToggle($('#shMic'), $('#shLive'), got, l[2]); };
+  const got = txt => { if (!alive()) return;
+    const b = spScore(it, [txt]); X.tries++;
+    if (hide) { $('#shJp').style.filter = ''; $('#shJp').nextElementSibling.style.filter = ''; }
+    $('#shRes').innerHTML = `<div class="dtgiai" style="text-align:center"><b style="font-size:26px;color:${b.score >= 70 ? 'var(--good)' : 'var(--again)'}">${b.score}</b> điểm<div class="spdiff jp">${spDiff(b.target, b.said)}</div><div class="small muted">Máy nghe: <span class="jp">${esc(txt)}</span></div></div>`;
+    if (b.score >= 70 || X.tries >= 3) { X.sc.push(b.score); if (b.score >= 70) { sfx('ok'); gmXp(4); } $('#shLive').textContent = b.score >= 70 ? '✅ Tốt! Sang câu sau…' : 'Sang câu sau, cuối bài sẽ ôn lại câu này'; X.tries = 0; setTimeout(() => { if (alive()) { X.k++; shLine(); } }, 1400); }
+    else { sfx('no'); $('#shLive').textContent = 'Chưa rõ — nghe lại rồi nói lần nữa (' + X.tries + '/3)'; setTimeout(() => { if (alive()) { $('#shRes').innerHTML = ''; sayThen(l[2], listen); } }, 1600); } };
+  $('#shMic').onclick = () => micToggle($('#shMic'), $('#shLive'), got, l[2]);
+  $('#shRe').onclick = () => { stopRecog(); sayThen(l[2], listen); };
+  $('#shSkip').onclick = () => { stopRecog(); X.sc.push(0); X.tries = 0; X.k++; shLine(); };
+  setTimeout(() => alive() && sayThen(l[2], listen), 300);
+}
+function shEnd(X){
+  stopRecog();
+  const avg = Math.round(X.sc.reduce((a, b) => a + b, 0) / Math.max(1, X.sc.length)), key = X.si + '_' + X.di;
+  S.sh = S.sh || {}; S.sh[key] = Math.max(avg, S.sh[key] || 0); S.shLast = dayNum(); gmXp(15, true); save([]);
+  const bad = X.d.lines.map((l, i) => [l, X.sc[i]]).filter(x => x[1] < 70);
+  sfx(avg >= 70 ? 'win' : 'lose'); $('#sBar').style.width = '100%';
+  $('#sBody').innerHTML = `<div class="empty" style="margin:auto"><div class="gmbig">${avg}</div><h2>${avg >= 85 ? 'Nói rất giống người Nhật!' : avg >= 65 ? 'Khá tốt — luyện thêm 1 lượt nữa' : 'Nghe kỹ rồi nói chậm lại'}</h2><p>Điểm trung bình ${X.sc.length} câu</p>
+    ${bad.length ? `<div class="rvtr" style="text-align:left"><b>Câu cần nói lại</b>${bad.map(([l, s]) => `<div class="rvtl"><div class="jp">${esc(l[2])} <button class="rvsay" data-say="${esc(l[2])}">🔊</button></div><div class="small muted">${esc(l[4])} · ${s} điểm</div></div>`).join('')}</div>` : ''}</div>`;
+  $('#sFoot').innerHTML = `<div class="row" style="justify-content:center"><button class="btn" id="gmBack">Thoát</button><button class="btn pri" id="gmAgain">Luyện lại đoạn này</button></div>`;
+  $('#gmBack').onclick = endSession; $('#gmAgain').onclick = () => shStart(X.si, X.di);
+}
+
 /* ================= Trang Học (các module) ================= */
 views['hoc'] = () => {
   setTimeout(smartHomeAfter, 0);
@@ -2246,6 +2312,7 @@ views['hoc'] = () => {
     ${mod('#de-luyen', '験', 'Đề luyện JLPT', Object.values(DT).reduce((a, b) => a + b.length, 0) + ' câu đúng dạng đề thật')}
     ${mod('#nhap-vai', '演', 'Kaiwa nhập vai', 'Nói chuyện bằng mic · dịch sau hội thoại')}
     ${mod('#phan-xa', '速', 'Phản xạ nói', 'Thấy tiếng Việt → nói tiếng Nhật')}
+    ${mod('#shadowing', '影', 'Shadowing', 'Nghe 1 câu · nói đuổi theo')}
     ${mod('#thi-thu', '試', 'Thi thử JLPT', '30 câu · đề mới mỗi lần', Object.keys(S.tt || {}).length ? Object.keys(S.tt).length + ' cấp' : '')}
   </div>
   <h3>Ôn tập</h3>
