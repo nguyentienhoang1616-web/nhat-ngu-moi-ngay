@@ -613,7 +613,7 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 
 /* ================= Lưu tiến độ ================= */
 const LS = 'nnmn-v1';
-const DEFAULTS = {newV:10, newK:5, newP:5, romaji:true, autoplay:true, rate:0.8, dir:'jp', sakura:true, sfx:true};
+const DEFAULTS = {asr:'ai', newV:10, newK:5, newP:5, romaji:true, autoplay:true, rate:0.8, dir:'jp', sakura:true, sfx:true};
 const dayNum = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
 function fresh(){ return {cards:{}, mk:{}, meta:{settings:{...DEFAULTS}, daily:{day:dayNum(), nv:0, nk:0, np:0, rev:0}, streak:{last:-1, count:0}, updated:0}}; }
 let S = fresh();
@@ -1784,13 +1784,13 @@ const GM_GAMES = [
 
 /* ================= Kaiwa nhập vai (16/12/2026): app (người Nhật) hỏi — bạn trả lời: chọn câu / nói / gợi ý ================= */
 const rvMe = d => (d.lines.find(l => /^Mình|^Bạn \(|^Tôi/.test(l[1] || '')) || ['B'])[0];
-const rvMicOn = () => !!SR && vstate.rvMic !== false;
+const rvMicOn = () => MIC_OK && vstate.rvMic !== false;
 const RV_ALL = () => P.flatMap((s, si) => (s.dialogs || []).map((d, di) => ({si, di, s, d, key:si + ':' + di})));
 views['nhap-vai'] = () => {
   const nv = S.nv || {}, all = RV_ALL(), stars = Object.values(nv).reduce((a, b) => a + b, 0);
   return `<p class="small" style="margin:6px 0 0"><a href="#kaiwa" style="color:var(--ai)">‹ Kaiwa</a></p><h2>Kaiwa nhập vai</h2>
   <p class="sub">Người Nhật nói trước (app đọc to), bạn trả lời bằng cách <b>chọn câu đúng</b> hoặc <b>nói vào micro</b>. Bí thì bấm 💡 xem câu mẫu. ${all.length} hội thoại · đã có ${stars}/${all.length * 3} ★.</p>
-  <div class="chips" style="margin:4px 0 2px">${SR ? `<button class="chip ${rvMicOn() ? 'on' : ''}" data-rvm="1">🎤 Nói bằng mic</button>` : ''}<button class="chip ${rvMicOn() ? '' : 'on'}" data-rvm="0">👆 Chọn câu</button></div>
+  ${asrChips()}<div class="chips" style="margin:4px 0 2px">${MIC_OK ? `<button class="chip ${rvMicOn() ? 'on' : ''}" data-rvm="1">🎤 Nói bằng mic</button>` : ''}<button class="chip ${rvMicOn() ? '' : 'on'}" data-rvm="0">👆 Chọn câu</button></div>
   <p class="small muted" style="margin:2px 0 6px">${rvMicOn() ? 'Nói chuyện bằng giọng: khung chat chỉ hiện tiếng Nhật, nói xong cả cuộc app mới hiện bản dịch tiếng Việt.' : SR ? '' : 'Trình duyệt này chưa nhận giọng nói (trên điện thoại dùng Chrome / Safari bản mới).'}</p>
   <a class="rvhero" href="#noi-tu-do"><span class="gmic">話</span><div><b>🗣️ Nói tự do — app hỏi, bạn tự trả lời</b><span>Không chủ đề, không câu mẫu sẵn · nói bằng mic · cuối buổi nhận xét lỗi, câu trả lời mẫu, từ cần học</span></div><em>›</em></a>
   <div class="row" style="margin:6px 0 12px"><button class="btn pri" id="rvQuick">⚡ Hỏi nhanh 10 câu (trộn mọi tình huống)</button></div>
@@ -1799,6 +1799,7 @@ views['nhap-vai'] = () => {
 views['nhap-vai'].after = () => {
   document.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => { const [si, di] = b.dataset.rv.split(':').map(Number); rvStart([{si, di}]); });
   $('#rvQuick').onclick = rvQuick;
+  asrChipsAfter();
   document.querySelectorAll('[data-rvm]').forEach(b => b.onclick = () => { vstate.rvMic = b.dataset.rvm === '1'; saveUi(); route(); });
 };
 function rvQuick(){
@@ -1847,7 +1848,7 @@ function rvAsk(d, i, done){
   let tried = false, hinted = 0, fin = false, heardTxt = '', heardSc = null;
   const finish = (ok, how) => { if (fin) return; fin = true; stopRecog(); R.log.push({l, me:true, heard:heardTxt, sc:heardSc, how, hinted}); if (ok && !hinted) { R.ok++; gmXp(10); } else if (!ok && how !== 'noi') sfx('no'); if (how === 'noi') R.said++;
     $('#sFoot').innerHTML = ''; if (heardTxt) rvBubble(['', '', heardTxt, '', ''], false, true); else rvBubble(l, false, true); done(); };
-  const mic = R.mic && SR;
+  const mic = R.mic && MIC_OK;
   $('#sFoot').innerHTML = `<div class="rvask"><div class="small muted">${mic ? 'Đến lượt bạn — <b style="color:var(--ink)">tự nghĩ câu trả lời</b> rồi bấm 🎤 nói bằng tiếng Nhật' : 'Đến lượt bạn — ý cần nói: <b style="color:var(--ink)">' + esc(l[4]) + '</b>'}</div>
     ${mic ? `<div style="text-align:center;margin-top:8px"><button class="mic" id="rvMic" aria-label="Bấm để nói">🎤</button></div>` : ''}
     <div class="rvopts" ${mic ? 'hidden' : ''}>${opts.map((o, k) => `<button class="gmopt jp" data-k="${k}" style="text-align:left;font-size:16px">${esc(o[2])}</button>`).join('')}</div>
@@ -1863,7 +1864,7 @@ function rvAsk(d, i, done){
     if (mic) { sfx('tap'); $('#rvLive').innerHTML = `Máy nghe bạn nói: <b class="jp">${esc(heardTxt)}</b><div class="row" style="justify-content:center;margin-top:6px"><button class="btn" id="rvRe">🎤 Nói lại</button><button class="btn pri" id="rvGo">Tiếp ›</button></div>`; $('#rvRe').onclick = () => $('#rvMic').click(); $('#rvGo').onclick = () => finish(sc.score >= 60, 'noi'); return; }
     if (sc.score >= 60) { $('#rvLive').innerHTML = `✅ ${sc.score} điểm · máy nghe: <span class="jp">${esc(txt)}</span>`; finish(true, 'noi'); }
     else { sfx('no'); $('#rvLive').innerHTML = `${sc.score} điểm — chưa giống câu mẫu, nói lại hoặc chọn câu · máy nghe: <span class="jp">${esc(txt)}</span>`; } };
-  if (SR && $('#rvMic')) $('#rvMic').onclick = () => micToggle($('#rvMic'), $('#rvLive'), onHeard, l[2]);
+  if (MIC_OK && $('#rvMic')) $('#rvMic').onclick = () => micToggle($('#rvMic'), $('#rvLive'), onHeard, l[2]);
   if ($('#rvType')) $('#rvType').onclick = () => typeBox($('#rvLive'), onHeard);
 }
 /* Nhận xét sau cuộc nói chuyện: so câu bạn nói với câu mẫu → lỗi cần chú ý + từ cần học lại */
@@ -1986,7 +1987,7 @@ views['noi-tu-do'] = () => {
   const pool = TD.filter(q => (lv === 'N3' || q.lv === 'N5' || (lv === 'N4' && q.lv === 'N4')) && (!nh || q.nhom === nh));
   return `<p class="small" style="margin:6px 0 0"><a href="#nhap-vai" style="color:var(--ai)">‹ Kaiwa nhập vai</a></p><h2>🗣️ Nói tự do</h2>
   <p class="sub">Không có chủ đề cố định, không có câu mẫu sẵn. App hỏi như một người Nhật bắt chuyện, <b>bạn tự nghĩ và trả lời bằng micro</b>. Có câu sẽ được hỏi thêm một câu nối tiếp. Hết buổi, app nhận xét từng câu trả lời, đưa câu trả lời mẫu và từ cần học lại.</p>
-  ${SR ? '' : '<div class="panel small">⚠️ Trình duyệt này chưa nhận giọng nói. Trên điện thoại hãy mở bằng Chrome (Android) hoặc Safari (iPhone) bản mới.</div>'}
+  ${asrChips()}${MIC_OK ? '' : '<div class="panel small">⚠️ Trình duyệt này chưa nhận giọng nói. Trên điện thoại hãy mở bằng Chrome (Android) hoặc Safari (iPhone) bản mới.</div>'}
   <details class="panel" style="margin-top:8px"><summary><b>🧩 Chưa giỏi ngữ pháp? Ghép từ theo công thức này</b></summary>
   <p class="small">Cứ nói ghép từ cũng được, app vẫn tính ý đúng. Muốn câu tự nhiên hơn thì gắn <b>chữ nối</b> sau mỗi từ rồi kết bằng です/ます:</p>
   <div class="tdcks"><span class="tdck"><span class="jp">わたし<b>は</b></span><small>nói về tôi</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">日曜日<b>に</b></span><small>vào lúc</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">友達<b>と</b></span><small>với ai</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">大阪<b>で</b></span><small>ở đâu</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">ラーメン<b>を</b></span><small>cái gì</small></span><i class="tdplus">+</i><span class="tdck"><span class="jp">食べ<b>ました</b></span><small>đã làm</small></span></div>
@@ -1995,12 +1996,13 @@ views['noi-tu-do'] = () => {
   <div class="small muted" style="margin-top:8px">Mức câu hỏi</div><div class="chips">${['N5', 'N4', 'N3'].map(l => `<button class="chip ${l === lv ? 'on' : ''}" data-tdl="${l}">${l === 'N5' ? 'Dễ · N5' : l === 'N4' ? 'Vừa · đến N4' : 'Khó · đến N3'}</button>`).join('')}</div>
   <div class="small muted">Chủ đề</div><div class="chips"><button class="chip ${nh ? '' : 'on'}" data-tdn="">🎲 Ngẫu nhiên tất cả</button>${Object.entries(TD_NHOM).map(([k, v]) => `<button class="chip ${k === nh ? 'on' : ''}" data-tdn="${k}">${v}</button>`).join('')}</div>
   <div class="small muted">Số câu một buổi</div><div class="chips">${[5, 8, 12].map(k => `<button class="chip ${k === n ? 'on' : ''}" data-tdc="${k}">${k} câu</button>`).join('')}</div>
-  <div class="row" style="margin:12px 0"><button class="btn pri" id="tdGo" ${pool.length && SR ? '' : 'disabled'}>🎤 Bắt đầu nói chuyện</button></div>
+  <div class="row" style="margin:12px 0"><button class="btn pri" id="tdGo" ${pool.length && MIC_OK ? '' : 'disabled'}>🎤 Bắt đầu nói chuyện</button></div>
   <p class="small muted">${pool.length} câu hỏi trong kho mức này${H.n ? ` · đã nói ${H.n} buổi · điểm cao nhất ${H.best}%` : ''}</p>`;
 };
 views['noi-tu-do'].after = () => {
   document.querySelectorAll('[data-tdl]').forEach(b => b.onclick = () => { vstate.tdLv = b.dataset.tdl; saveUi(); route(); });
   document.querySelectorAll('[data-tdn]').forEach(b => b.onclick = () => { vstate.tdNh = b.dataset.tdn; saveUi(); route(); });
+  asrChipsAfter();
   document.querySelectorAll('[data-tdk]').forEach(b => b.onclick = () => { vstate.tdKs = b.dataset.tdk === '1'; saveUi(); route(); });
   document.querySelectorAll('[data-tdc]').forEach(b => b.onclick = () => { vstate.tdN = +b.dataset.tdc; saveUi(); route(); });
   if ($('#tdGo')) $('#tdGo').onclick = tdStart;
@@ -2219,7 +2221,57 @@ function ro2kana(s){ // romaji gõ tay → hiragana (Hepburn cơ bản)
   return out;
 }
 /* Micro kiểu bấm-để-nói / bấm-để-dừng: nghe liên tục, hiện chữ ngay khi nói; không nghe được thì gõ */
+/* ===== Bộ nghe AI (Whisper chạy ngay trên máy, transformers.js) — chuẩn hơn bộ nghe của trình duyệt với giọng người nước ngoài ===== */
+const MIC_OK = !!SR || !!(navigator.mediaDevices && window.MediaRecorder);
+const asrAI = () => ST().asr !== 'nhanh' && !!(navigator.mediaDevices && window.MediaRecorder) || !SR;
+function asrChips(){ return `<div class="small muted" style="margin-top:6px">Cách nghe micro</div><div class="chips"><button class="chip ${asrAI() ? 'on' : ''}" data-asr="ai">🎯 Chuẩn (AI Whisper)</button>${SR ? `<button class="chip ${asrAI() ? '' : 'on'}" data-asr="nhanh">⚡ Nhanh (Google)</button>` : ''}</div><p class="small muted" style="margin:0 0 6px">${asrAI() ? (WH ? '✅ Bộ nghe AI đã sẵn sàng.' : 'Lần đầu dùng sẽ tải bộ nghe AI ~80MB (nên dùng Wi-Fi), các lần sau không tải lại. Nói xong chờ 2–5 giây để AI nghe.') : 'Nhanh, hiện chữ ngay khi nói, nhưng hay nghe sai giọng người nước ngoài.'}</p>`; }
+function asrChipsAfter(){ document.querySelectorAll('[data-asr]').forEach(b => b.onclick = () => { ST().asr = b.dataset.asr; save(); route(); }); }
+let WH = null, WHP = null, WREC = null;
+function whLoad(live){
+  if (WH) return Promise.resolve(WH);
+  if (!WHP) WHP = (async () => {
+    const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+    T.env.allowLocalModels = false;
+    const seen = {};
+    const prog = p => {
+      if (p.status === 'progress' && p.total) { seen[p.file] = [p.loaded, p.total]; const v = Object.values(seen), a = v.reduce((s, x) => s + x[0], 0), b = v.reduce((s, x) => s + x[1], 0); const el = WH_LIVE; if (el && el.isConnected) el.textContent = `⏬ Đang tải bộ nghe AI (chỉ lần đầu)… ${Math.round(a / 1048576)}/${Math.round(b / 1048576)} MB`; } };
+    let gpu = false; try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) {}
+    if (gpu) { try { WH = await T.pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', {device:'webgpu', dtype:{encoder_model:'fp32', decoder_model_merged:'q4'}, progress_callback:prog}); WH._dev = 'webgpu'; return WH; } catch (e) {} }
+    WH = await T.pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', {device:'wasm', dtype:'q8', progress_callback:prog}); WH._dev = 'wasm';
+    return WH; })().catch(e => { WHP = null; throw e; });
+  return WHP;
+}
+let WH_LIVE = null;
+async function whToggle(btn, live, onText, expect){
+  if (WREC) { try { WREC.stop(); } catch (e) {} return; }
+  try { speechSynthesis.cancel(); } catch (e) {} if (window.AU_EL) AU_EL.pause();
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1}}); }
+  catch (e) { live.innerHTML = 'Chưa cho phép micro. Bấm biểu tượng 🔒 / ⓘ cạnh địa chỉ web → <b>Micro → Cho phép</b>, rồi bấm 🎤 lại.'; return; }
+  WH_LIVE = live; whLoad(live).catch(() => {});
+  const rec = new MediaRecorder(stream), chunks = [], icon = btn.dataset.icon || btn.textContent; btn.dataset.icon = icon; WREC = rec;
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    WREC = null; stream.getTracks().forEach(tr => tr.stop()); btn.classList.remove('on'); btn.textContent = icon; WH_LIVE = live;
+    live.innerHTML = '🤖 AI đang nghe lại câu bạn nói…';
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)(), dec = await ac.decodeAudioData(await new Blob(chunks).arrayBuffer()); ac.close && ac.close();
+      if (dec.duration < 0.4) { live.innerHTML = 'Ngắn quá — bấm 🎤, nói cả câu rồi mới bấm ⏹.'; return; }
+      const off = new OfflineAudioContext(1, Math.ceil(dec.duration * 16000), 16000), src = off.createBufferSource(); src.buffer = dec; src.connect(off.destination); src.start();
+      const pcm = (await off.startRendering()).getChannelData(0); let peak = 0; for (let i = 0; i < pcm.length; i += 40) peak = Math.max(peak, Math.abs(pcm[i]));
+      if (peak < 0.02) { live.innerHTML = 'Không nghe thấy tiếng — nói to hơn, cầm điện thoại gần miệng.'; return; }
+      const asr = await whLoad(live); live.innerHTML = '🤖 AI đang nghe lại câu bạn nói… (điện thoại yếu có thể mất 5–10 giây)';
+      const out = await asr(pcm, {language:'japanese', task:'transcribe'});
+      let txt = String(out && out.text || '').trim();
+      if (/ご視聴|チャンネル登録|字幕/.test(txt) && dec.duration < 6) txt = '';
+      txt = txt.replace(/(^|[^0-9０-９])([0-9０-９])(?![0-9０-９])/g, (m, a, d) => a + '〇一二三四五六七八九'[+d.normalize('NFKC')]);
+      if (txt) onText(txt); else live.innerHTML = 'Chưa nghe rõ — bấm 🎤 nói lại: nói <b>to, chậm, từng cụm</b>.';
+    } catch (e) { ST().asr = 'nhanh'; save(); live.innerHTML = 'Không tải được bộ nghe AI (mạng yếu?) — đã chuyển sang micro nhanh, bấm 🎤 thử lại.'; }
+  };
+  rec.start(); btn.classList.add('on'); btn.textContent = '⏹';
+  live.innerHTML = '🎙 Đang ghi âm… nói <b>chậm, rõ, sát micro</b>. Nói xong bấm <b>⏹</b>';
+}
 function micToggle(btn, live, onText, expect){
+  if (asrAI() || WREC) return whToggle(btn, live, onText, expect);
   if (recog && recog._btn === btn) { recog._user = true; try { recog.stop(); } catch (e) {} return; }
   stopRecog(); try { speechSynthesis.cancel(); } catch (e) {} if (window.AU_EL) AU_EL.pause();
   const ex = expect ? spNorm(toKanaGuess(expect)) : '', near = s => { if (!ex) return 0; const k = spNorm(toKanaGuess(s)); let n = 0; for (const c of new Set(k)) if (ex.includes(c)) n++; return n; };
