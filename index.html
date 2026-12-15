@@ -612,7 +612,7 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 
 /* ================= Lưu tiến độ ================= */
 const LS = 'nnmn-v1';
-const DEFAULTS = {newV:10, newK:5, newP:5, romaji:true, autoplay:true, rate:0.9, dir:'jp', sakura:true, sfx:true};
+const DEFAULTS = {newV:10, newK:5, newP:5, romaji:true, autoplay:true, rate:0.8, dir:'jp', sakura:true, sfx:true};
 const dayNum = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
 function fresh(){ return {cards:{}, mk:{}, meta:{settings:{...DEFAULTS}, daily:{day:dayNum(), nv:0, nk:0, np:0, rev:0}, streak:{last:-1, count:0}, updated:0}}; }
 let S = fresh();
@@ -704,7 +704,9 @@ let jaVoice = null, TTS = null;
 function pickVoice(){
   if (!('speechSynthesis' in window)) return;
   const vs = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang));
-  jaVoice = vs.find(v => /Google|Nanami|Keita|Online|Natural|Kyoko|O-ren/i.test(v.name)) || vs[0] || null;
+  let pref = ''; try { pref = ST().voice || ''; } catch (e) {}
+  const rank = v => /Natural|Online/i.test(v.name) ? 5 : /Nanami|Keita/i.test(v.name) ? 4 : /Google/i.test(v.name) ? 3 : /Kyoko|O-ren|Otoya|Hattori/i.test(v.name) ? (/Enhanced|Premium|拡張/i.test(v.name) ? 4 : 2) : v.localService === false ? 2 : 1;
+  jaVoice = vs.find(v => v.name === pref) || vs.slice().sort((a, b) => rank(b) - rank(a))[0] || null;
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 if (window.claude && typeof window.claude.use === 'function') window.claude.use('tts').then(t => { TTS = t; }).catch(() => {});
@@ -942,6 +944,8 @@ views['cai-dat'] = () => { const s = ST(); return `<h2>Cài đặt</h2>
     <div class="field"><label for="sAu">Tự đọc khi lật thẻ</label><input id="sAu" type="checkbox" ${s.autoplay ? 'checked' : ''}></div>
     <div class="field"><label for="sFx">Âm thanh trò chơi</label><input id="sFx" type="checkbox" ${s.sfx !== false ? 'checked' : ''}></div>
     <div class="field"><label for="sSk">Hoa anh đào rơi</label><input id="sSk" type="checkbox" ${s.sakura !== false ? 'checked' : ''}></div>
+    <div class="field"><label for="sVoice">Giọng đọc tiếng Nhật</label><select id="sVoice"><option value="">Tự chọn giọng tốt nhất</option>${('speechSynthesis' in window ? speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang)) : []).map(v => `<option ${v.name === s.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
+      <div class="small muted" style="margin-top:4px">Giọng nghe không rõ? <b>Android</b>: Cài đặt → Hệ thống → Ngôn ngữ → Chuyển văn bản thành giọng nói → Dịch vụ của Google → tải giọng <b>Tiếng Nhật</b>. <b>iPhone</b>: Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Nhật → tải giọng <b>(Nâng cao)</b>. Tải xong mở lại app rồi chọn giọng ở đây.</div></div>
     <div class="field"><label for="sRate">Tốc độ đọc</label><select id="sRate">${[0.7, 0.8, 0.9, 1, 1.1].map(r => `<option value="${r}" ${r === s.rate ? 'selected' : ''}>${r === 1 ? 'Bình thường' : r < 1 ? 'Chậm ' + r : 'Nhanh ' + r}</option>`).join('')}</select></div>
     <div class="field"><label for="sDir">Mặt trước thẻ</label><select id="sDir"><option value="jp" ${s.dir === 'jp' ? 'selected' : ''}>Tiếng Nhật → đoán nghĩa</option><option value="vi" ${s.dir === 'vi' ? 'selected' : ''}>Tiếng Việt → tự nói tiếng Nhật</option><option value="mix" ${s.dir === 'mix' ? 'selected' : ''}>Trộn cả hai</option></select></div>
   </div>
@@ -955,6 +959,7 @@ views['cai-dat'].after = () => {
   $('#sAu').onchange = e => { s.autoplay = e.target.checked; save(); };
   $('#sFx').onchange = e => { s.sfx = e.target.checked; save(); if (s.sfx) sfx('ok'); };
   $('#sSk').onchange = e => { s.sakura = e.target.checked; save(); if (window.sakuraSync) sakuraSync(); };
+  $('#sVoice').onchange = e => { s.voice = e.target.value; save(); pickVoice(); say('こんにちは。よろしくお願いします。'); };
   $('#sRate').onchange = e => { s.rate = parseFloat(e.target.value); save(); say('こんにちは'); };
   $('#sDir').onchange = e => { s.dir = e.target.value; save(); };
   $('#reset').onclick = () => { if (!resetArmed) { resetArmed = true; route(); return; } resetArmed = false; const keep = S.meta.settings; const ids = Object.keys(S.cards).concat(Object.keys(S.mk)); S = fresh(); S.meta.settings = keep; save(ids); toast('Đã xoá tiến độ'); route(); };
@@ -1838,17 +1843,13 @@ function rvAsk(d, i, done){
   $('#rvHint').onclick = () => { hinted++; R.hint++; sfx('hint');
     if (mic && hinted === 1) { $('#rvLive').innerHTML = `Ý có thể nói: <b>${esc(l[4])}</b> · bấm 💡 lần nữa để xem câu mẫu`; return; }
     $('#sFoot .rvopts').hidden = false; const k = opts.indexOf(l); $('#sFoot').querySelectorAll('[data-k]')[k].classList.add('hint'); $('#rvLive').innerHTML = `Câu mẫu: <span class="jp">${esc(l[3] || l[2])}</span> <button class="rvsay" id="rvHs">🔊</button>`; $('#rvHs').onclick = () => say(l[3] || l[2]); };
-  if (SR) $('#rvMic').onclick = () => {
-    stopRecog(); const r = new SR(); recog = r; r.lang = 'ja-JP'; r.interimResults = false; r.maxAlternatives = 5;
-    $('#rvLive').textContent = '🎙 Đang nghe… nói câu trả lời bằng tiếng Nhật';
-    r.onresult = e => { const heard = [...e.results[0]].map(a => a.transcript), sc = spScore({jp:l[2], kana:l[3] || l[2]}, heard);
-      heardTxt = heard[0] || ''; heardSc = sc.score;
-      if (mic) { sfx('tap'); $('#rvLive').innerHTML = `Máy nghe bạn nói: <b class="jp">${esc(heardTxt)}</b><div class="row" style="justify-content:center;margin-top:6px"><button class="btn" id="rvRe">🎤 Nói lại</button><button class="btn pri" id="rvGo">Tiếp ›</button></div>`; $('#rvRe').onclick = () => $('#rvMic').click(); $('#rvGo').onclick = () => finish(sc.score >= 60, 'noi'); return; }
-      if (sc.score >= 60) { $('#rvLive').innerHTML = `✅ ${sc.score} điểm · máy nghe: <span class="jp">${esc(heard[0])}</span>`; finish(true, 'noi'); }
-      else { sfx('no'); $('#rvLive').innerHTML = `${sc.score} điểm — chưa giống câu mẫu, nói lại hoặc chọn câu · máy nghe: <span class="jp">${esc(heard[0] || '')}</span>`; } };
-    r.onerror = e => { $('#rvLive').textContent = e.error === 'not-allowed' ? 'Chưa cho phép micro' : 'Không nghe rõ, thử lại'; };
-    try { r.start(); } catch (e) {}
-  };
+  const onHeard = txt => { const heard = [txt], sc = spScore({jp:l[2], kana:l[3] || l[2]}, heard);
+    heardTxt = txt; heardSc = sc.score;
+    if (mic) { sfx('tap'); $('#rvLive').innerHTML = `Máy nghe bạn nói: <b class="jp">${esc(heardTxt)}</b><div class="row" style="justify-content:center;margin-top:6px"><button class="btn" id="rvRe">🎤 Nói lại</button><button class="btn pri" id="rvGo">Tiếp ›</button></div>`; $('#rvRe').onclick = () => $('#rvMic').click(); $('#rvGo').onclick = () => finish(sc.score >= 60, 'noi'); return; }
+    if (sc.score >= 60) { $('#rvLive').innerHTML = `✅ ${sc.score} điểm · máy nghe: <span class="jp">${esc(txt)}</span>`; finish(true, 'noi'); }
+    else { sfx('no'); $('#rvLive').innerHTML = `${sc.score} điểm — chưa giống câu mẫu, nói lại hoặc chọn câu · máy nghe: <span class="jp">${esc(txt)}</span>`; } };
+  if (SR && $('#rvMic')) $('#rvMic').onclick = () => micToggle($('#rvMic'), $('#rvLive'), onHeard);
+  if ($('#rvType')) $('#rvType').onclick = () => typeBox($('#rvLive'), onHeard);
 }
 /* Nhận xét sau cuộc nói chuyện: so câu bạn nói với câu mẫu → lỗi cần chú ý + từ cần học lại */
 let RV_WMAP = null, RV_WMAX = 1;
@@ -2004,21 +2005,18 @@ function tdAsk(q, follow){
   const next = how => { if (fin) return; fin = true; stopRecog(); T.log.push({q, follow, heard, how});
     $('#sFoot').innerHTML = ''; if (heard) rvBubble(['', '', heard, '', ''], false, true);
     setTimeout(() => { if (!follow && heard && q.them) return tdAsk(q, true); T.k++; if (T.k >= T.qs.length) tdEnd(T); else tdAsk(T.qs[T.k], false); }, 700); };
-  $('#sFoot').innerHTML = `<div class="rvask"><div class="small muted" style="text-align:center">Tự nghĩ câu trả lời rồi bấm 🎤 nói bằng tiếng Nhật</div>
+  $('#sFoot').innerHTML = `<div class="rvask"><div class="small muted" style="text-align:center">Tự nghĩ câu trả lời → bấm 🎤 nói → nói xong bấm ⏹</div>
     <div style="text-align:center;margin-top:8px"><button class="mic" id="tdMic" aria-label="Bấm để nói">🎤</button></div>
-    <div class="row" style="justify-content:center;margin-top:8px"><button class="btn" id="tdRe">🔁 Nghe lại</button><button class="btn gmhintb" id="tdVi">💡 Không hiểu câu hỏi</button><button class="btn" id="tdSkip">Bỏ qua</button></div><div class="small muted" id="tdLive" style="text-align:center"></div></div>`;
+    <div class="row" style="justify-content:center;margin-top:8px;flex-wrap:wrap;gap:6px"><button class="btn" id="tdRe">🔁 Nghe lại</button><button class="btn" id="tdSlow">🐢 Chậm</button><button class="btn" id="tdKana">あ Cách đọc</button><button class="btn gmhintb" id="tdVi">💡 Nghĩa</button><button class="btn" id="tdSkip">Bỏ qua</button></div><div class="small muted" id="tdLive" style="text-align:center"></div></div>`;
   $('#tdRe').onclick = () => say(kana || text);
   $('#tdVi').onclick = () => { sfx('hint'); $('#tdLive').innerHTML = `Câu hỏi nghĩa là: <b>${esc(vi)}</b>`; };
   $('#tdSkip').onclick = () => next('bo');
-  $('#tdMic').onclick = () => {
-    stopRecog(); const r = new SR(); recog = r; r.lang = 'ja-JP'; r.interimResults = false; r.maxAlternatives = 3;
-    $('#tdLive').textContent = '🎙 Đang nghe…';
-    r.onresult = e => { heard = e.results[0][0].transcript || ''; sfx('tap');
-      $('#tdLive').innerHTML = `Máy nghe bạn nói: <b class="jp">${esc(heard)}</b><div class="row" style="justify-content:center;margin-top:6px"><button class="btn" id="tdAgain">🎤 Nói lại</button><button class="btn pri" id="tdOk">Tiếp ›</button></div>`;
-      $('#tdAgain').onclick = () => $('#tdMic').click(); $('#tdOk').onclick = () => next('noi'); };
-    r.onerror = e => { $('#tdLive').textContent = e.error === 'not-allowed' ? 'Chưa cho phép micro' : 'Không nghe rõ, bấm 🎤 thử lại'; };
-    try { r.start(); } catch (e) {}
-  };
+  const onHeard = txt => { heard = txt; sfx('tap');
+    $('#tdLive').innerHTML = `Máy nghe bạn nói: <b class="jp">${esc(heard)}</b><div class="row" style="justify-content:center;margin-top:6px"><button class="btn" id="tdAgain">🎤 Nói lại</button><button class="btn pri" id="tdOk">Tiếp ›</button></div>`;
+    $('#tdAgain').onclick = () => $('#tdMic').click(); $('#tdOk').onclick = () => next('noi'); };
+  $('#tdMic').onclick = () => micToggle($('#tdMic'), $('#tdLive'), onHeard);
+  $('#tdSlow').onclick = () => sayAt(kana || text, 0.6);
+  $('#tdKana').onclick = () => { $('#tdLive').innerHTML = `Cách đọc: <b class="jp">${esc(kana || text)}</b>`; };
 }
 const TD_TRO = {'は':'nói về…', 'が':'(ai/cái gì) thì…', 'を':'làm (cái gì)', 'に':'đến / vào lúc', 'へ':'đi về phía', 'で':'ở đâu / bằng gì', 'と':'với / và', 'も':'cũng', 'から':'vì / từ', 'まで':'đến tận', 'の':'của', 'より':'hơn'};
 function tdChunks(s){ // tách câu mẫu thành khúc "từ + chữ nối" để người học thấy cách ghép
@@ -2189,6 +2187,37 @@ function openSpeak(items, i, title){
   showSpeak();
 }
 function stopRecog(){ try { if (recog) recog.abort(); } catch (e) {} recog = null; }
+function ro2kana(s){ // romaji gõ tay → hiragana (Hepburn cơ bản)
+  const T = {kya:'きゃ',kyu:'きゅ',kyo:'きょ',sha:'しゃ',shu:'しゅ',sho:'しょ',shi:'し',sya:'しゃ',syu:'しゅ',syo:'しょ',cha:'ちゃ',chu:'ちゅ',cho:'ちょ',chi:'ち',tya:'ちゃ',tyu:'ちゅ',tyo:'ちょ',tsu:'つ',nya:'にゃ',nyu:'にゅ',nyo:'にょ',hya:'ひゃ',hyu:'ひゅ',hyo:'ひょ',mya:'みゃ',myu:'みゅ',myo:'みょ',rya:'りゃ',ryu:'りゅ',ryo:'りょ',gya:'ぎゃ',gyu:'ぎゅ',gyo:'ぎょ',ja:'じゃ',ju:'じゅ',jo:'じょ',ji:'じ',jya:'じゃ',jyu:'じゅ',jyo:'じょ',bya:'びゃ',byu:'びゅ',byo:'びょ',pya:'ぴゃ',pyu:'ぴゅ',pyo:'ぴょ',fu:'ふ',
+    ka:'か',ki:'き',ku:'く',ke:'け',ko:'こ',sa:'さ',si:'し',su:'す',se:'せ',so:'そ',ta:'た',ti:'ち',tu:'つ',te:'て',to:'と',na:'な',ni:'に',nu:'ぬ',ne:'ね',no:'の',ha:'は',hi:'ひ',hu:'ふ',he:'へ',ho:'ほ',ma:'ま',mi:'み',mu:'む',me:'め',mo:'も',ya:'や',yu:'ゆ',yo:'よ',ra:'ら',ri:'り',ru:'る',re:'れ',ro:'ろ',wa:'わ',wo:'を',
+    ga:'が',gi:'ぎ',gu:'ぐ',ge:'げ',go:'ご',za:'ざ',zi:'じ',zu:'ず',ze:'ぜ',zo:'ぞ',da:'だ',di:'ぢ',du:'づ',de:'で',do:'ど',ba:'ば',bi:'び',bu:'ぶ',be:'べ',bo:'ぼ',pa:'ぱ',pi:'ぴ',pu:'ぷ',pe:'ぺ',po:'ぽ',a:'あ',i:'い',u:'う',e:'え',o:'お'};
+  s = s.toLowerCase(); let out = '', i = 0;
+  while (i < s.length) { const c = s[i];
+    if (c === ' ' ) { out += ' '; i++; continue; }
+    if (c === s[i + 1] && /[bcdfghjkmprstwz]/.test(c)) { out += 'っ'; i++; continue; }
+    if (c === 'n' && (i + 1 >= s.length || !/[aiueoy]/.test(s[i + 1]))) { out += 'ん'; i += s[i + 1] === 'n' ? 2 : 1; continue; }
+    let hit = 0; for (const L of [3, 2, 1]) { const k = s.substr(i, L); if (T[k]) { out += T[k]; i += L; hit = 1; break; } }
+    if (!hit) { out += c; i++; } }
+  return out;
+}
+/* Micro kiểu bấm-để-nói / bấm-để-dừng: nghe liên tục, hiện chữ ngay khi nói; không nghe được thì gõ */
+function micToggle(btn, live, onText){
+  if (recog && recog._btn === btn) { try { recog.stop(); } catch (e) {} return; }
+  stopRecog(); const r = new SR(); recog = r; r._btn = btn; r.lang = 'ja-JP'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+  let fin = '', last = '', icon = btn.textContent; btn.classList.add('on'); btn.textContent = '⏹';
+  live.innerHTML = '🎙 Đang nghe… nói <b>chậm, rõ, sát micro</b>. Nói xong bấm <b>⏹</b>';
+  r.onresult = e => { let f = '', im = ''; for (const res of e.results) { if (res.isFinal) f += res[0].transcript; else im += res[0].transcript; } fin = f; last = f + im;
+    live.innerHTML = `🎙 <span class="jp">${esc(f)}<span style="opacity:.55">${esc(im)}</span></span> · bấm ⏹ khi nói xong`; };
+  r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') live.innerHTML = 'Chưa cho phép micro. Bấm biểu tượng 🔒 / ⓘ cạnh địa chỉ web → <b>Micro → Cho phép</b>, rồi bấm 🎤 lại.'; };
+  r.onend = () => { btn.classList.remove('on'); btn.textContent = icon; if (recog !== r) return; recog = null;
+    const txt = (last.length >= fin.length ? last : fin).trim(); if (txt) onText(txt); else if (!/micro/.test(live.textContent)) live.innerHTML = 'Chưa nghe được — bấm 🎤 nói lại: cầm điện thoại gần miệng, nói <b>to, chậm, từng cụm</b>, nói xong mới bấm ⏹.'; };
+  try { r.start(); } catch (e) {}
+}
+function typeBox(live, onText){
+  live.innerHTML = `<div class="row" style="justify-content:center;gap:6px"><input id="tyIn" class="jp" lang="ja" placeholder="Gõ tiếng Nhật (bàn phím 日本語) hoặc romaji" style="flex:1;min-width:0;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:16px"><button class="btn pri" id="tyOk">OK</button></div>`;
+  const go = () => { let v = $('#tyIn').value.trim(); if (!v) return; if (/^[a-z\s'-]+$/i.test(v) && typeof ro2kana === 'function') v = ro2kana(v); onText(v); };
+  $('#tyOk').onclick = go; $('#tyIn').onkeydown = e => { if (e.key === 'Enter') go(); }; $('#tyIn').focus();
+}
 function showSpeak(){
   stopRecog();
   const P2 = SPK, it = P2.items[P2.i], best = (S.sp || {})[it.id];
