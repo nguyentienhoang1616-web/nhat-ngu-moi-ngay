@@ -645,7 +645,7 @@ async function flush(){
   const todo = [...dirty]; dirty.clear();
   for (const name of todo) {
     try {
-      if (name === 'meta') await REM.doc('meta').set({settings:S.meta.settings, daily:S.meta.daily, streak:S.meta.streak, hist:S.meta.hist || {}, wr:S.wr || {}, sp:S.sp || {}, ng:S.ng || {}, tt:S.tt || {}, lt:S.lt || {}, dh:S.dh || {}, updated:S.meta.updated});
+      if (name === 'meta') await REM.doc('meta').set({settings:S.meta.settings, daily:S.meta.daily, streak:S.meta.streak, hist:S.meta.hist || {}, wr:S.wr || {}, sp:S.sp || {}, ng:S.ng || {}, tt:S.tt || {}, lt:S.lt || {}, dh:S.dh || {}, x:{gm:S.gm, nv:S.nv, td:S.td, dl:S.dl, dlw:S.dlw, px:S.px, sh:S.sh, nh:S.nh, nvLast:S.nvLast, pxLast:S.pxLast, shLast:S.shLast, ngLast:S.ngLast, lvEst:S.meta.lvEst, goal:S.meta.goal}, updated:S.meta.updated});
       else { const part = {}, pm = {}; for (const [id, c] of Object.entries(S.cards)) if (shardOf(id) === name) part[id] = c; for (const [id, c] of Object.entries(S.mk)) if (shardOf(id) === name) pm[id] = c; await REM.doc(name).set({cards:part, mk:pm}); }
     } catch (e) { dirty.add(name); }
   }
@@ -664,7 +664,7 @@ async function initSync(){
     for (const d of snap.docs) {
       const body = d.data(); if (!body) continue;
       if (d.id === 'meta') {
-        if ((body.updated || 0) > (S.meta.updated || 0)) { S.meta.settings = {...DEFAULTS, ...body.settings}; S.meta.streak = body.streak || S.meta.streak; if (body.hist) S.meta.hist = body.hist; if (body.wr) S.wr = Object.assign({}, body.wr, S.wr || {}); if (body.sp) { S.sp = S.sp || {}; for (const [k2, v2] of Object.entries(body.sp)) S.sp[k2] = Math.max(v2, S.sp[k2] || 0); } if (body.lt) { S.lt = S.lt || {}; for (const [k2, v2] of Object.entries(body.lt)) S.lt[k2] = Math.max(v2, S.lt[k2] || 0); } if (body.tt) { S.tt = S.tt || {}; for (const [k2, v2] of Object.entries(body.tt)) S.tt[k2] = Math.max(v2, S.tt[k2] || 0); } if (body.dh) { S.dh = S.dh || {}; for (const [k2, v2] of Object.entries(body.dh)) S.dh[k2] = Math.max(v2, S.dh[k2] || 0); } if (body.ng) { S.ng = S.ng || {}; for (const [k2, v2] of Object.entries(body.ng)) S.ng[k2] = Math.max(v2, S.ng[k2] || 0); } if (body.daily && body.daily.day === dayNum()) S.meta.daily = body.daily; changed = true; }
+        if ((body.updated || 0) > (S.meta.updated || 0)) { S.meta.settings = {...DEFAULTS, ...body.settings}; S.meta.streak = body.streak || S.meta.streak; if (body.x) { const {lvEst, goal, ...rest} = body.x; for (const [k3, v3] of Object.entries(rest)) if (v3 != null) S[k3] = v3; if (lvEst) S.meta.lvEst = lvEst; if (goal) S.meta.goal = goal; } if (body.hist) S.meta.hist = body.hist; if (body.wr) S.wr = Object.assign({}, body.wr, S.wr || {}); if (body.sp) { S.sp = S.sp || {}; for (const [k2, v2] of Object.entries(body.sp)) S.sp[k2] = Math.max(v2, S.sp[k2] || 0); } if (body.lt) { S.lt = S.lt || {}; for (const [k2, v2] of Object.entries(body.lt)) S.lt[k2] = Math.max(v2, S.lt[k2] || 0); } if (body.tt) { S.tt = S.tt || {}; for (const [k2, v2] of Object.entries(body.tt)) S.tt[k2] = Math.max(v2, S.tt[k2] || 0); } if (body.dh) { S.dh = S.dh || {}; for (const [k2, v2] of Object.entries(body.dh)) S.dh[k2] = Math.max(v2, S.dh[k2] || 0); } if (body.ng) { S.ng = S.ng || {}; for (const [k2, v2] of Object.entries(body.ng)) S.ng[k2] = Math.max(v2, S.ng[k2] || 0); } if (body.daily && body.daily.day === dayNum()) S.meta.daily = body.daily; changed = true; }
       } else {
         for (const [id, c] of Object.entries(body.cards || {})) { const mine = S.cards[id]; if (!mine || (c[5] || 0) > (mine[5] || 0)) { S.cards[id] = c; changed = true; } }
         for (const [id, c] of Object.entries(body.mk || {})) { const mine = S.mk[id]; if (!mine || (c[1] || 0) > (mine[1] || 0)) { S.mk[id] = c; changed = true; } }
@@ -2116,13 +2116,14 @@ function smartTips(){
   else if (!Object.keys(dl).length && Object.values(S.mk).filter(x => x[0] === 1).length >= 80) out.push(['📝', 'Thử làm đề luyện JLPT', 'Xem mình đang ở mức nào', '#de-luyen']);
   if (t - (S.ngLast || 0) >= 3) out.push(['🎧', 'Luyện nghe 1 đoạn hội thoại', 'Nghe giọng thật, không nhìn chữ', '#nghe-hieu']);
   if (nw) out.push(['✨', `Học ${nw} thẻ mới`, 'Đủ chỉ tiêu mỗi ngày trong Cài đặt', '#hom-nay']);
+  const nErr = gmWeak().length + Object.values(S.dlw || {}).reduce((a, b) => a + b.length, 0) + Object.values(S.px || {}).filter(x => x < 70).length; if (nErr >= 10) out.push(['📕', `Sổ lỗi: ${nErr} chỗ cần ôn`, 'Ôn đúng chỗ sai', '#so-loi']);
   if (!out.length) out.push(['🎮', 'Hôm nay xong rồi — chơi 1 ván cho vui', 'Đánh boss, leo tháp…', '#tro-choi']);
   if (!S.meta.lvEst) out.unshift(['🧭', 'Kiểm tra trình độ (3 phút)', 'App tự chọn cấp học hợp với bạn', '#xep-lop']);
   return out.slice(0, 3);
 }
 function smartHome(){
   const xp = (S.gm || {}).xp || 0, lv = GM_LVL(xp), cur = (lv - 1) ** 2 * 120, nxt = lv ** 2 * 120, dd = gmDay(), w = wordOfDay();
-  return `<div class="panel smart"><b>🎯 Hôm nay nên học</b>${smartTips().map(s => `<a class="smt" href="${s[3]}" ${s[4] ? `data-smt="${s[4]}"` : ''}><span class="ic">${s[0]}</span><span><b>${esc(s[1])}</b><small>${esc(s[2])}</small></span><em>›</em></a>`).join('')}</div>
+  return `<div class="panel smart"><b>🎯 Hôm nay nên học</b>${goalPanel()}${smartTips().map(s => `<a class="smt" href="${s[3]}" ${s[4] ? `data-smt="${s[4]}"` : ''}><span class="ic">${s[0]}</span><span><b>${esc(s[1])}</b><small>${esc(s[2])}</small></span><em>›</em></a>`).join('')}</div>
   <div class="smart2">
     <div class="panel"><div class="small muted">Cấp độ</div><b style="font-size:22px">Lv ${lv}</b><div class="bar" style="margin:6px 0"><i style="width:${Math.min(100, (xp - cur) / (nxt - cur) * 100)}%"></i></div><div class="small muted">${xp - cur}/${nxt - cur} XP lên Lv ${lv + 1}</div>
       <div style="margin-top:8px">${GM_MS.map(m => `<div class="small">${(dd[m[0]] || 0) >= m[2] ? '✅' : '◻️'} ${m[1]} <span class="muted">${Math.min(dd[m[0]] || 0, m[2])}/${m[2]}</span></div>`).join('')}</div></div>
@@ -2323,6 +2324,62 @@ function xlEnd(X){
   $('#gmBack').onclick = () => { endSession(); location.hash = 'hoc'; };
 }
 
+/* ================= Sổ lỗi sai + Mục tiêu JLPT (16/12/2026) ================= */
+views['so-loi'] = () => {
+  const weak = gmWeak().slice(0, 40), dlw = S.dlw || {}, px = Object.entries(S.px || {}).filter(([, s]) => s < 70), sh = Object.entries(S.sh || {}).filter(([, s]) => s < 70), sp = Object.entries(S.sp || {}).filter(([, s]) => s < 70);
+  const PHB = new Map(PH.map(x => [x.id, x])), nDl = Object.values(dlw).reduce((a, b) => a + b.length, 0);
+  const sec = (t, n, body) => `<div class="panel" style="margin-top:10px"><div class="row" style="justify-content:space-between"><b>${t}</b><span class="small muted">${n}</span></div>${body}</div>`;
+  const total = weak.length + nDl + px.length + sh.length + sp.length;
+  return `<h2>📕 Sổ lỗi sai</h2><p class="sub">Mọi chỗ bạn sai ở trò chơi, đề luyện, phản xạ nói, shadowing, luyện nói đều gom về đây. Ôn đúng chỗ sai là cách lên trình nhanh nhất. Ôn đạt thì tự biến khỏi sổ.</p>
+  ${!total ? '<div class="empty"><div style="font-size:44px">✨</div><p>Sổ đang trống — chưa có lỗi nào. Học và chơi đi, sai ở đâu app ghi lại ở đây.</p></div>' : ''}
+  ${weak.length ? sec('⚠️ Từ / kanji hay sai', weak.length + ' mục', `<div class="small" style="margin:6px 0;line-height:1.9">${weak.map(id => { const v = VBYID.get(id), k = KBYID.get(id); return v ? `<span class="jp" style="white-space:nowrap">${esc(v.w)}</span> <span class="muted">${esc(gmShort(v.vi))}</span>` : k ? `<span class="jp">${esc(k.k)}</span> <span class="muted">${esc(gmShort(k.vi))}</span>` : ''; }).filter(Boolean).join(' · ')}</div><button class="btn pri" data-sl="weak">🎮 Ôn bằng trò chơi</button>`) : ''}
+  ${nDl ? sec('📝 Câu đề luyện làm sai', nDl + ' câu', `<div class="row" style="margin-top:6px;flex-wrap:wrap">${Object.entries(dlw).filter(([, a]) => a.length).map(([lv, a]) => `<button class="btn" data-sldl="${lv}">${lv} · làm lại ${a.length} câu</button>`).join('')}</div>`) : ''}
+  ${px.length ? sec('⚡ Câu phản xạ nói chưa đạt', px.length + ' câu', `${px.slice(0, 8).map(([id, s]) => { const x = PHB.get(id); return x ? `<div class="small" style="margin-top:6px">${esc(x.vi)}<br><span class="jp">${esc(x.jp)}</span> ${sayBtn(x.jp)} <span class="muted">${s} điểm</span></div>` : ''; }).join('')}<button class="btn pri" style="margin-top:8px" data-sl="px">⚡ Nói lại các câu này</button>`) : ''}
+  ${sh.length ? sec('🔁 Đoạn shadowing chưa đạt', sh.length + ' đoạn', `<div class="row" style="margin-top:6px;flex-wrap:wrap">${sh.map(([k, s]) => { const [si, di] = k.split('_').map(Number), d = P[si] && P[si].dialogs[di]; return d ? `<button class="btn" data-slsh="${k}">${esc(d.title)} · ${s}</button>` : ''; }).join('')}</div>`) : ''}
+  ${sp.length ? sec('🎤 Câu luyện phát âm dưới 70', sp.length + ' câu', `<button class="btn pri" style="margin-top:6px" data-sl="sp">🎤 Luyện lại</button>`) : ''}`;
+};
+views['so-loi'].after = () => {
+  document.querySelectorAll('[data-sl]').forEach(b => b.onclick = () => { const v = b.dataset.sl;
+    if (v === 'weak') { vstate.gmSrc = 'w'; saveUi(); location.hash = 'tro-choi'; }
+    else if (v === 'px') { vstate.pxG = ''; saveUi(); location.hash = 'phan-xa'; setTimeout(() => $('#pxGo') && $('#pxGo').click(), 200); }
+    else if (v === 'sp') { const ids = Object.entries(S.sp || {}).filter(([, s]) => s < 70).map(([id]) => id); const items = ids.map(spItem).filter(Boolean); if (items.length) openSpeak(items, 0, 'Sổ lỗi · phát âm'); } });
+  document.querySelectorAll('[data-sldl]').forEach(b => b.onclick = () => dlStart(b.dataset.sldl, 'sai'));
+  document.querySelectorAll('[data-slsh]').forEach(b => b.onclick = () => { const [si, di] = b.dataset.slsh.split('_').map(Number); shStart(si, di); });
+};
+function jlptNext(){ // kỳ thi JLPT: Chủ nhật đầu tiên của tháng 7 và tháng 12
+  const now = new Date(), out = [];
+  for (let y = now.getFullYear(); y <= now.getFullYear() + 2; y++) for (const m of [6, 11]) { const d = new Date(y, m, 1); d.setDate(1 + (7 - d.getDay()) % 7); if (d > now) out.push(d); }
+  return out.slice(0, 3);
+}
+function goalInfo(){
+  const g = S.meta.goal; if (!g) return null;
+  const lvs = XL_LV.slice(0, XL_LV.indexOf(g.lv) + 1), learned = id => S.cards[id] || (S.mk[id] && S.mk[id][0] === 1);
+  const vLeft = V.filter(x => lvs.includes(x.lv) && !learned(x.id)).length, kLeft = K.filter(x => lvs.includes(x.lv) && !learned(x.id)).length;
+  const days = Math.max(1, Math.ceil((new Date(g.date) - new Date()) / 864e5) - 21); // chừa 3 tuần cuối để ôn + làm đề
+  return {g, vLeft, kLeft, days, dv:Math.ceil(vLeft / days), dk:Math.ceil(kLeft / days), left:Math.ceil((new Date(g.date) - new Date()) / 864e5)};
+}
+function goalPanel(){
+  const gi = goalInfo();
+  if (!gi) return `<a class="smt" href="#muc-tieu"><span class="ic">🏁</span><span><b>Đặt mục tiêu thi JLPT</b><small>App tính mỗi ngày cần học bao nhiêu để kịp</small></span><em>›</em></a>`;
+  const s = ST(), ok = s.newV >= gi.dv && s.newK >= gi.dk;
+  return `<a class="smt" href="#muc-tieu"><span class="ic">🏁</span><span><b>${gi.g.lv} · còn ${gi.left} ngày</b><small>Cần ${gi.dv} từ + ${gi.dk} kanji mới/ngày ${ok ? '✅ chỉ tiêu đủ' : '⚠️ chỉ tiêu đang thấp — bấm để chỉnh'}</small></span><em>›</em></a>`;
+}
+views['muc-tieu'] = () => {
+  const g = S.meta.goal || {}, ds = jlptNext(), gi = goalInfo(), f = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  return `<h2>🏁 Mục tiêu JLPT</h2><p class="sub">Chọn cấp muốn đậu và kỳ thi. App đếm số từ vựng, kanji còn phải học (tính cả các cấp dưới), chừa 3 tuần cuối để ôn và làm đề, rồi chia ra mỗi ngày.</p>
+  <div class="small muted">Cấp muốn thi</div><div class="chips">${XL_LV.map(l => `<button class="chip ${g.lv === l ? 'on' : ''}" data-mlv="${l}">${l}</button>`).join('')}</div>
+  <div class="small muted" style="margin-top:8px">Kỳ thi</div><div class="chips">${ds.map(d => `<button class="chip ${g.date === f(d) ? 'on' : ''}" data-mdt="${f(d)}">${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}</button>`).join('')}</div>
+  ${gi ? `<div class="panel" style="margin-top:12px"><b>Còn ${gi.left} ngày đến kỳ thi ${esc(gi.g.lv)}</b><div class="small" style="margin-top:6px">Chưa học: <b>${gi.vLeft}</b> từ vựng · <b>${gi.kLeft}</b> kanji<br>Mỗi ngày cần: <b>${gi.dv} từ</b> + <b>${gi.dk} kanji</b> mới (đang đặt: ${ST().newV} từ + ${ST().newK} kanji)</div>
+    ${gi.dv > 40 ? '<div class="small" style="color:var(--again);margin-top:6px">⚠️ Hơi nhiều — nên chọn kỳ thi sau hoặc cấp thấp hơn.</div>' : ''}
+    <button class="btn pri" style="margin-top:10px" id="mtApply">✅ Áp dụng chỉ tiêu này</button></div>` : ''}`;
+};
+views['muc-tieu'].after = () => {
+  const set = (k, v) => { S.meta.goal = Object.assign({lv:'N4', date:''}, S.meta.goal, {[k]:v}); if (!S.meta.goal.date) { const d = jlptNext()[0]; S.meta.goal.date = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); } save([]); route(); };
+  document.querySelectorAll('[data-mlv]').forEach(b => b.onclick = () => set('lv', b.dataset.mlv));
+  document.querySelectorAll('[data-mdt]').forEach(b => b.onclick = () => set('date', b.dataset.mdt));
+  if ($('#mtApply')) $('#mtApply').onclick = () => { const gi = goalInfo(); const s = ST(); s.newV = Math.min(60, Math.max(s.newV, gi.dv)); s.newK = Math.min(30, Math.max(s.newK, gi.dk)); save([]); toast(`Đã đặt ${s.newV} từ + ${s.newK} kanji mới mỗi ngày`); route(); };
+};
+
 /* ================= Trang Học (các module) ================= */
 views['hoc'] = () => {
   setTimeout(smartHomeAfter, 0);
@@ -2366,6 +2423,9 @@ views['hoc'] = () => {
   <div class="mods">
     ${mod('#hom-nay', '今', 'Ôn theo lịch', 'Thẻ đến hạn hôm nay', todayN || '')}
     ${mod('#tien-do', '📊', 'Tiến độ', 'Thuộc · chưa thuộc · hay quên')}
+    ${mod('#so-loi', '📕', 'Sổ lỗi sai', 'Gom mọi chỗ sai để ôn')}
+    ${mod('#muc-tieu', '🏁', 'Mục tiêu JLPT', 'Đếm ngược · chỉ tiêu mỗi ngày')}
+    ${mod('#xep-lop', '🧭', 'Kiểm tra trình độ', S.meta.lvEst ? 'Nên học ' + S.meta.lvEst.lv : '3 phút · tự chọn cấp')}
     ${mod('#tra-cuu', '🔍', 'Tra cứu', 'Nhật ⇄ Việt · romaji')}
   </div>`;
 };
