@@ -765,7 +765,7 @@ function route(){
   const h = (location.hash || '#hoc').slice(1);
   const name = views[h] ? h : 'hoc';
   $('#modal').hidden = true;
-  const tabOf = name === 'hom-nay' ? 'lat-the' : name === 'chu-de' ? 'tu-vung' : name.startsWith('kaiwa') || name === 'nhap-vai' || name === 'noi-tu-do' ? 'kaiwa' : ['lat-the', 'tu-vung', 'kanji'].includes(name) ? name : 'hoc';
+  const tabOf = name === 'hom-nay' ? 'lat-the' : name === 'chu-de' ? 'tu-vung' : name.startsWith('kaiwa') || name === 'nhap-vai' || name === 'noi-tu-do' || name === 'nghe-hieu' ? 'kaiwa' : ['lat-the', 'tu-vung', 'kanji'].includes(name) ? name : 'hoc';
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === tabOf));
   const vw = $('#view'), moved = vw.dataset.on !== name; vw.dataset.on = name;
   vw.innerHTML = views[name]();
@@ -886,6 +886,7 @@ views['kanji'].after = () => {
 
 /* ---- Kaiwa ---- */
 views['kaiwa'] = () => `<h2>Kaiwa thực tế</h2><p class="sub">${P.length} tình huống sống và làm việc ở Nhật · ${PH.length} câu + hội thoại mẫu. Có cả câu người Nhật hay nói với bạn, để luyện nghe hiểu.</p>
+  <a class="rvhero" href="#nghe-hieu"><span class="gmic">聴</span><div><b>🎧 Luyện nghe hiểu</b><span>Nghe hội thoại giọng Nhật thật, không chữ · chọn ý đúng · giống 聴解 JLPT</span></div><em>›</em></a>
   <a class="rvhero" href="#nhap-vai"><span class="gmic">演</span><div><b>Kaiwa nhập vai</b><span>Người Nhật hỏi — bạn trả lời (chọn câu hoặc nói vào micro) · có gợi ý</span></div><em>›</em></a>
   <div class="list">${P.map((s, i) => { const pr = progressOf(PH.filter(x => x.si === i).map(x => x.id)); return `<a class="item" href="#kaiwa-${i}" style="text-decoration:none;color:inherit"><span class="dot ${pr.learned ? (pr.known === pr.total ? 'k' : 'l') : ''}"></span><div style="flex:1;min-width:0"><b>${esc(s.title)}</b><div class="small muted">${s.phrases.length} câu · ${s.dialogs.length} hội thoại · đã học ${pr.learned}/${pr.total}</div></div><span class="muted">›</span></a>`; }).join('')}</div>`;
 P.forEach((s, i) => {
@@ -2110,6 +2111,7 @@ function smartTips(){
   for (const [lv, o] of Object.entries(dl)) for (const [k, p] of Object.entries(o)) if (k !== 'all' && DT_LOAI[k] && p < 60 && (!worst || p < worst[2])) worst = [lv, k, p];
   if (worst) out.push(['📝', `Luyện lại "${DT_LOAI[worst[1]][1]}" ${worst[0]}`, `Lần trước mới đạt ${worst[2]}%`, '#de-luyen', 'dl:' + worst[0]]);
   else if (!Object.keys(dl).length && Object.values(S.mk).filter(x => x[0] === 1).length >= 80) out.push(['📝', 'Thử làm đề luyện JLPT', 'Xem mình đang ở mức nào', '#de-luyen']);
+  if (t - (S.ngLast || 0) >= 3) out.push(['🎧', 'Luyện nghe 1 đoạn hội thoại', 'Nghe giọng thật, không nhìn chữ', '#nghe-hieu']);
   if (nw) out.push(['✨', `Học ${nw} thẻ mới`, 'Đủ chỉ tiêu mỗi ngày trong Cài đặt', '#hom-nay']);
   if (!out.length) out.push(['🎮', 'Hôm nay xong rồi — chơi 1 ván cho vui', 'Đánh boss, leo tháp…', '#tro-choi']);
   return out.slice(0, 3);
@@ -2140,12 +2142,14 @@ function skillReport(){
     ['Câu giao tiếp', pct(PH.map(p => p.id)), '#kaiwa', 'Học câu kaiwa'],
     ['Nói (nhập vai)', nvMax ? Math.round(nvGot / nvMax * 100) : 0, '#nhap-vai', 'Kaiwa nhập vai'],
     ['Nói tự do', (S.td || {}).best || 0, '#noi-tu-do', 'Nói tự do'],
+    ['Nghe hiểu', (() => { const v = Object.values(S.ng || {}); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / NG_D.length) : 0; })(), '#nghe-hieu', 'Luyện nghe hiểu'],
     ['Đề luyện JLPT', dlv.length ? Math.round(dlv.reduce((a, b) => a + b, 0) / dlv.length) : 0, '#de-luyen', 'Đề luyện'],
   ];
   const weak = sk.slice().sort((a, b) => a[1] - b[1])[0];
   return `<div class="panel"><b>📊 Điểm mạnh · điểm yếu</b>${sk.map(s => `<div style="margin-top:8px"><div class="row small" style="justify-content:space-between"><span>${s[0]}</span><b>${s[1]}%</b></div><div class="bar"><i style="width:${s[1]}%;${s[1] < 30 ? 'background:var(--again)' : ''}"></i></div></div>`).join('')}
     <p class="small" style="margin:10px 0 0">👉 Yếu nhất: <b>${weak[0]}</b> — nên luyện <a href="${weak[2]}" style="color:var(--gold)">${weak[3]} ›</a></p></div>`;
 }
+
 
 /* ================= Trang Học (các module) ================= */
 views['hoc'] = () => {
@@ -2371,15 +2375,24 @@ function showSpeak(){
   $('#sBody').innerHTML = `<div class="small muted" style="text-align:center">${esc(P2.title || 'Luyện nói')}</div>
     <div class="spjp" style="margin-top:6px">${esc(it.jp)}</div>${it.kana !== it.jp ? `<div class="spsub jp">${esc(it.kana)}</div>` : ''}${ST().romaji && it.ro ? `<div class="spsub"><i>${esc(it.ro)}</i></div>` : ''}<div class="spsub" style="color:var(--ink);margin-top:4px">${esc(it.vi)}</div>
     <div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost" id="spPlay">🔊 Nghe mẫu</button>${best != null ? `<span class="small muted">Điểm cao nhất: <b>${best}</b></span>` : ''}</div>
-    ${SR ? `<button class="mic" id="spMic" aria-label="Bấm để nói">🎤</button><div class="spsub" id="spLive">Bấm 🎤 rồi đọc to câu trên</div>` : `<div class="spres"><b>Máy / trình duyệt này chưa nhận giọng nói được.</b><div class="small muted" style="margin-top:6px">Mở bằng app cài điện thoại (Chrome trên Android, Safari trên iPhone) hoặc Chrome trên máy tính.</div></div>`}
+    ${MIC_OK ? `<button class="mic" id="spMic" aria-label="Bấm để nói">🎤</button><div class="spsub" id="spLive">Bấm 🎤 rồi đọc to câu trên</div>` : `<div class="spres"><b>Máy / trình duyệt này chưa nhận giọng nói được.</b><div class="small muted" style="margin-top:6px">Mở bằng app cài điện thoại (Chrome trên Android, Safari trên iPhone) hoặc Chrome trên máy tính.</div></div>`}
     <div id="spRes"></div>`;
   $('#sFoot').innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><button class="btn ghost" id="spPrev" ${P2.i ? '' : 'disabled'}>‹ Câu trước</button><button class="btn pri" id="spNext">${P2.i < P2.items.length - 1 ? 'Câu sau ›' : 'Xong'}</button></div>`;
   $('#spPlay').onclick = () => say(it.jp);
   $('#spPrev').onclick = () => { if (P2.i > 0) { P2.i--; showSpeak(); } };
   $('#spNext').onclick = () => { if (P2.i < P2.items.length - 1) { P2.i++; showSpeak(); } else { stopRecog(); endSession(); } };
-  if (SR) $('#spMic').onclick = () => toggleRecog(it);
+  if (MIC_OK) $('#spMic').onclick = () => toggleRecog(it);
+}
+function spShow(it, finals){ const live = $('#spLive');
+    const b = spScore(it, finals);
+    S.sp = S.sp || {}; S.sp[it.id] = Math.max(b.score, S.sp[it.id] || 0); bump(); save();
+    const verdict = b.score >= 90 ? ['var(--good)', 'Rất tốt! Người Nhật nghe hiểu ngay.'] : b.score >= 70 ? ['var(--hard)', 'Khá. Nghe lại mẫu, nói lại chỗ gạch đỏ.'] : ['var(--again)', 'Chưa rõ. Bấm 🔊 nghe mẫu, nói chậm và rõ từng âm.'];
+    $('#spRes').innerHTML = `<div class="spres"><div class="spscore" style="color:${verdict[0]}">${b.score}<span style="font-size:18px">/100</span></div><div style="font-weight:600;margin-top:4px">${verdict[1]}</div>
+      <div class="spdiff">${spDiff(b.target, b.said)}</div><div class="small muted" style="margin-top:6px">Máy nghe được: ${esc(b.raw || finals[0])}</div></div>`;
+    live.textContent = 'Bấm 🎤 để nói lại';
 }
 function toggleRecog(it){
+  if (asrAI() || WREC) return micToggle($('#spMic'), $('#spLive'), txt => spShow(it, [txt]), it.jp);
   if (recog) { try { recog.stop(); } catch (e) {} return; }
   if (window.speechSynthesis) speechSynthesis.cancel();
   const r = new SR(); recog = r;
@@ -2399,12 +2412,7 @@ function toggleRecog(it){
   r.onend = () => {
     mic.classList.remove('on'); recog = null;
     if (!finals || !finals.length) { if (live.textContent.startsWith('Đang nghe')) live.textContent = 'Không nghe thấy gì. Bấm 🎤 rồi nói lại.'; return; }
-    const b = spScore(it, finals);
-    S.sp = S.sp || {}; S.sp[it.id] = Math.max(b.score, S.sp[it.id] || 0); bump(); save();
-    const verdict = b.score >= 90 ? ['var(--good)', 'Rất tốt! Người Nhật nghe hiểu ngay.'] : b.score >= 70 ? ['var(--hard)', 'Khá. Nghe lại mẫu, nói lại chỗ gạch đỏ.'] : ['var(--again)', 'Chưa rõ. Bấm 🔊 nghe mẫu, nói chậm và rõ từng âm.'];
-    $('#spRes').innerHTML = `<div class="spres"><div class="spscore" style="color:${verdict[0]}">${b.score}<span style="font-size:18px">/100</span></div><div style="font-weight:600;margin-top:4px">${verdict[1]}</div>
-      <div class="spdiff">${spDiff(b.target, b.said)}</div><div class="small muted" style="margin-top:6px">Máy nghe được: ${esc(b.raw || finals[0])}</div></div>`;
-    live.textContent = 'Bấm 🎤 để nói lại';
+    spShow(it, finals);
   };
   try { r.start(); } catch (e) { mic.classList.remove('on'); recog = null; live.textContent = 'Không bật được micro: ' + e.message; }
 }
@@ -2823,7 +2831,7 @@ function showNghe(){
   }
   if (Q.i >= L.length) {
     const pct = Math.round(Q.score / L.length * 100);
-    S.ng = S.ng || {}; S.ng[x.key] = Math.max(pct, S.ng[x.key] || 0); bump(); save();
+    S.ngLast = dayNum(); S.ng = S.ng || {}; S.ng[x.key] = Math.max(pct, S.ng[x.key] || 0); bump(); save();
     body.innerHTML = `<div style="text-align:center;margin:8px 0 12px"><h2>${Q.score} / ${L.length} câu đúng · ${pct}%</h2><button class="btn" id="ngAll">🔊 Nghe lại cả đoạn (giờ đã hiểu nghĩa)</button></div><div class="dlg">${L.map((l, j) => `<div class="bubble ${l[0] === 'B' ? 'b' : ''}"><div class="who">${esc(l[1])} ${Q.ans[j] ? '✓' : '✗'}</div><div class="jp">${esc(l[2])}</div>${l[3] && l[3] !== l[2] ? `<div class="small">${esc(l[3])}</div>` : ''}${ST().romaji && l[5] ? `<div class="small muted">${esc(l[5])}</div>` : ''}<div class="small">${esc(l[4])}</div></div>`).join('')}</div>`;
     foot.innerHTML = `<div class="row" style="width:100%;flex-wrap:nowrap"><button class="btn" id="ngAgain" style="flex:1">Nghe lại từ đầu</button><button class="btn pri" id="ngNx" style="flex:1">Đoạn tiếp ›</button></div>`;
     $('#ngAll').onclick = all; $('#ngAgain').onclick = () => startNghe(x.key);
