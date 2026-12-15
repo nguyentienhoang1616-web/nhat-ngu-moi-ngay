@@ -2345,11 +2345,13 @@ views['so-loi'] = () => {
   const weak = gmWeak().slice(0, 40), dlw = S.dlw || {}, px = Object.entries(S.px || {}).filter(([, s]) => s < 70), sh = Object.entries(S.sh || {}).filter(([, s]) => s < 70), sp = Object.entries(S.sp || {}).filter(([, s]) => s < 70);
   const PHB = new Map(PH.map(x => [x.id, x])), nDl = Object.values(dlw).reduce((a, b) => a + b.length, 0);
   const sec = (t, n, body) => `<div class="panel" style="margin-top:10px"><div class="row" style="justify-content:space-between"><b>${t}</b><span class="small muted">${n}</span></div>${body}</div>`;
-  const total = weak.length + nDl + px.length + sh.length + sp.length;
+  const ngw = S.ngw || {}, nNg = Object.values(ngw).reduce((a, b) => a + b.length, 0);
+  const total = weak.length + nDl + px.length + sh.length + sp.length + nNg;
   return `<h2>📕 Sổ lỗi sai</h2><p class="sub">Mọi chỗ bạn sai ở trò chơi, đề luyện, phản xạ nói, shadowing, luyện nói đều gom về đây. Ôn đúng chỗ sai là cách lên trình nhanh nhất. Ôn đạt thì tự biến khỏi sổ.</p>
   ${!total ? '<div class="empty"><div style="font-size:44px">✨</div><p>Sổ đang trống — chưa có lỗi nào. Học và chơi đi, sai ở đâu app ghi lại ở đây.</p></div>' : ''}
   ${weak.length ? sec('⚠️ Từ / kanji hay sai', weak.length + ' mục', `<div class="small" style="margin:6px 0;line-height:1.9">${weak.map(id => { const v = VBYID.get(id), k = KBYID.get(id); return v ? `<span class="jp" style="white-space:nowrap">${esc(v.w)}</span> <span class="muted">${esc(gmShort(v.vi))}</span>` : k ? `<span class="jp">${esc(k.k)}</span> <span class="muted">${esc(gmShort(k.vi))}</span>` : ''; }).filter(Boolean).join(' · ')}</div><button class="btn pri" data-sl="weak">🎮 Ôn bằng trò chơi</button>`) : ''}
   ${nDl ? sec('📝 Câu đề luyện làm sai', nDl + ' câu', `<div class="row" style="margin-top:6px;flex-wrap:wrap">${Object.entries(dlw).filter(([, a]) => a.length).map(([lv, a]) => `<button class="btn" data-sldl="${lv}">${lv} · làm lại ${a.length} câu</button>`).join('')}</div>`) : ''}
+  ${nNg ? sec('🎧 Câu nghe JLPT làm sai', nNg + ' câu', `<div class="row" style="margin-top:6px;flex-wrap:wrap">${Object.entries(ngw).filter(([, a]) => a.length).map(([lv, a]) => `<button class="btn" data-slng="${lv}">${lv} · nghe lại ${a.length} câu</button>`).join('')}</div>`) : ''}
   ${px.length ? sec('⚡ Câu phản xạ nói chưa đạt', px.length + ' câu', `${px.slice(0, 8).map(([id, s]) => { const x = PHB.get(id); return x ? `<div class="small" style="margin-top:6px">${esc(x.vi)}<br><span class="jp">${esc(x.jp)}</span> ${sayBtn(x.jp)} <span class="muted">${s} điểm</span></div>` : ''; }).join('')}<button class="btn pri" style="margin-top:8px" data-sl="px">⚡ Nói lại các câu này</button>`) : ''}
   ${sh.length ? sec('🔁 Đoạn shadowing chưa đạt', sh.length + ' đoạn', `<div class="row" style="margin-top:6px;flex-wrap:wrap">${sh.map(([k, s]) => { const [si, di] = k.split('_').map(Number), d = P[si] && P[si].dialogs[di]; return d ? `<button class="btn" data-slsh="${k}">${esc(d.title)} · ${s}</button>` : ''; }).join('')}</div>`) : ''}
   ${sp.length ? sec('🎤 Câu luyện phát âm dưới 70', sp.length + ' câu', `<button class="btn pri" style="margin-top:6px" data-sl="sp">🎤 Luyện lại</button>`) : ''}`;
@@ -2360,6 +2362,7 @@ views['so-loi'].after = () => {
     else if (v === 'px') { vstate.pxG = ''; saveUi(); location.hash = 'phan-xa'; setTimeout(() => $('#pxGo') && $('#pxGo').click(), 200); }
     else if (v === 'sp') { const ids = Object.entries(S.sp || {}).filter(([, s]) => s < 70).map(([id]) => id); const items = ids.map(spItem).filter(Boolean); if (items.length) openSpeak(items, 0, 'Sổ lỗi · phát âm'); } });
   document.querySelectorAll('[data-sldl]').forEach(b => b.onclick = () => dlStart(b.dataset.sldl, 'sai'));
+  document.querySelectorAll('[data-slng]').forEach(b => b.onclick = () => ngtStart(b.dataset.slng, true));
   document.querySelectorAll('[data-slsh]').forEach(b => b.onclick = () => { const [si, di] = b.dataset.slsh.split('_').map(Number); shStart(si, di); });
 };
 function jlptNext(){ // kỳ thi JLPT: Chủ nhật đầu tiên của tháng 7 và tháng 12
@@ -2407,8 +2410,9 @@ function ngtSeq(q){
 }
 function ngtPlay(q, slow){ const st = ST(), o = st.rate; if (slow) st.rate = 0.6; const seq = ngtSeq(q), plain = seq.map(s => s.replace('♂', ''));
   if (!(!TTS && auPlay(seq, st.rate, () => sayLines(plain, true)))) sayLines(plain); st.rate = o; }
-function ngtStart(lv){
-  const bank = (NGT[lv] || []).map((q, i) => ({...q, i}));
+function ngtStart(lv, onlyWrong){
+  const W = new Set(((S.ngw || {})[lv]) || []);
+  const bank = (NGT[lv] || []).map((q, i) => ({...q, i})).filter(q => !onlyWrong || W.has(q.i));
   if (!bank.length) return toast('Chưa có đề nghe ' + lv);
   const by = {}; bank.forEach(q => (by[q.kieu] = by[q.kieu] || []).push(q));
   const qs = []; Object.values(by).forEach(a => qs.push(...shuffle(a).slice(0, 3))); // mỗi dạng ~3 câu như đề thật
@@ -2431,7 +2435,7 @@ function ngtQ(){
   $('#sBody').querySelectorAll('.dtopts .gmopt').forEach(b => b.onclick = () => { if (done) return; done = true; const i = +b.dataset.i, ok = i === q.dap;
     if (window.AU_EL) AU_EL.pause(); try { speechSynthesis.cancel(); } catch (e) {}
     $('#sBody').querySelectorAll('.dtopts .gmopt').forEach(e => { e.disabled = true; const j = +e.dataset.i; if (j === q.dap) e.classList.add('ok'); else if (e === b) e.classList.add('no'); e.innerHTML = `${short ? `<b>${j + 1}</b> ` : ''}<span class="jp">${esc(q.lc[j][0])}</span><div class="small muted">${esc(q.lc[j][1])}</div>`; });
-    if (ok) { N.ok++; gmXp(6); sfx('ok'); } else { sfx('no'); S.ngw = S.ngw || {}; const w = new Set(S.ngw[N.lv] || []); w.add(q.i); S.ngw[N.lv] = [...w]; }
+    if (ok) { N.ok++; gmXp(6); sfx('ok'); if (S.ngw && S.ngw[N.lv]) S.ngw[N.lv] = S.ngw[N.lv].filter(x => x !== q.i); } else { sfx('no'); S.ngw = S.ngw || {}; const w = new Set(S.ngw[N.lv] || []); w.add(q.i); S.ngw[N.lv] = [...w]; }
     $('#ngT').innerHTML = `<div class="dtgiai"><b>${ok ? '✅ Đúng' : '❌ Chưa đúng'}</b> — ${esc(q.giai || '')}${q.q ? `<div style="margin-top:6px"><span class="jp">${esc(q.q)}</span> <span class="small muted">${esc(q.qv || '')}</span></div>` : ''}
       ${(q.lines || []).map(l => `<div style="margin-top:6px"><span class="small muted">${l[0] === 'm' ? '👨' : '👩'} ${esc(l[1])}:</span> <span class="jp">${esc(l[2])}</span> <button class="rvsay" data-say="${esc(l[2])}">🔊</button><div class="small">→ ${esc(l[3])}</div></div>`).join('')}</div>`;
     $('#sFoot').innerHTML = `<div class="row" style="justify-content:center"><button class="btn" id="ngR">🔁 Nghe lại</button><button class="btn pri" id="ngN">${N.k + 1 < N.qs.length ? 'Câu tiếp ›' : 'Xem kết quả'}</button></div>`;
