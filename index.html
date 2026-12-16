@@ -635,6 +635,12 @@ function romaji(input){
 const hasKanji = s => /[一-鿿々]/.test(s);
 const hvOf = w => [...w].filter(ch => KMAP.has(ch)).map(ch => (KMAP.get(ch).hv || '').split('/')[0].trim()).filter(Boolean).join(' ');
 const onKata = s => h2k(s);
+const kKuns = x => [...new Set(String(x.kun || '').split(/[、,]/).map(s => s.trim()).filter(s => s && !s.startsWith('-') && !s.endsWith('-')))];
+const kSay = x => { const on = String(x.on || '').split(/[、,]/)[0].trim(), kun = (kKuns(x)[0] || '').replace(/\./g, ''); return [kun, on].filter(Boolean).join('、') || x.k; }; // đọc chính chữ đó (Kun、On), không đọc từ ghép
+const kKunShow = x => { const a = kKuns(x).slice(0, 4).map(s => s.includes('.') ? s.replace(/\.(.*)$/, '($1)') : s); return a.join('、') || '—'; };
+const kBack = (x, sayB) => `<div class="flsmall" style="opacity:.75">Nghĩa gốc của chữ ${esc(x.k)}</div><div class="flmean">${esc(x.vi)}</div><div class="flsmall">Hán Việt: <b>${esc(x.hv)}</b></div>
+  <div class="flsmall jp" style="margin-top:4px">Âm Kun (đọc khi đứng một mình): <b>${esc(kKunShow(x))}</b></div><div class="flsmall jp">Âm On (đọc trong từ ghép): <b>${esc(onKata(x.on)) || '—'}</b></div>
+  ${x.nho ? `<div class="flnote">💡 ${esc(x.nho)}</div>` : ''}${(x.tu || []).length ? `<div class="flnote"><div class="flsmall" style="opacity:.75;margin-bottom:2px">Ví dụ từ ghép — ghép rồi nghĩa và cách đọc có thể khác</div>${x.tu.map(t2 => { const [w, r, m] = t2.split('|'); return `<div class="row" style="flex-wrap:nowrap;gap:6px;margin:3px 0"><div style="flex:1;min-width:0"><span class="jp" style="font-size:17px">${esc(w)}</span> <span class="flsmall jp">${esc(r)}</span> — ${esc(m)}</div>${sayB ? sayBtn(r) : ''}</div>`; }).join('')}</div>` : ''}`;
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 
 /* ================= Lưu tiến độ ================= */
@@ -1324,9 +1330,9 @@ function showCard(){
     const hv = hvOf(x.w);
     back = (SES.front === 'jp' ? viFace : jpFace) + (hv ? `<div class="hint">Hán Việt: ${esc(hv)}</div>` : '') + (x.vd ? `<div class="ex"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><div class="jp">${esc(x.vd)}</div>${x.vdk && x.vdk !== x.vd ? `<div class="kana">${esc(x.vdk)}</div>` : ''}<div>${esc(x.vdv)}</div></div>${sayBtn(x.vd)}</div></div>` : '');
   } else if (d === 'k') {
-    speak = (x.tu && x.tu[0]) ? x.tu[0].split('|')[1] : '';
+    speak = kSay(x);
     front = `<div class="big s1">${esc(x.k)}</div><div class="hint">Chữ này nghĩa là gì?</div>`;
-    back = `<div class="meaning">${esc(x.vi)}</div><div class="hint">Hán Việt: <b>${esc(x.hv)}</b></div><dl class="kv"><dt>On</dt><dd class="jp">${esc(onKata(x.on))}</dd><dt>Kun</dt><dd class="jp">${esc(x.kun) || '—'}</dd></dl>${x.nho ? `<div class="mnemo">💡 ${esc(x.nho)}</div>` : ''}<div class="ex">${(x.tu || []).map(t => { const [w, r, m] = t.split('|'); return `<div class="row" style="flex-wrap:nowrap;margin:3px 0"><div style="flex:1;min-width:0"><span class="jp" style="font-size:17px">${esc(w)}</span> <span class="kana">${esc(r)}</span> — ${esc(m)}</div>${sayBtn(r)}</div>`; }).join('')}</div>`;
+    back = kBack(x, true);
   } else {
     speak = x.jp;
     const jpFace = `<div class="jp" style="font-size:24px;font-weight:600;line-height:1.4">${esc(x.jp)}</div>${x.kana !== x.jp ? `<div class="kana jp muted">${esc(x.kana)}</div>` : ''}${ro && x.ro ? `<div class="romaji">${esc(x.ro)}</div>` : ''}`;
@@ -1484,8 +1490,13 @@ function openFlash(ids, title){
   vstate.flSub = {title, ids:ids.slice(0, 3000)}; vstate.flMode = 'all'; vstate.flQ = ''; saveUi();
   if (location.hash === '#lat-the') route(); else location.hash = 'lat-the';
 }
+let FL_BASE = [];
+function flStat(){ // cập nhật ngay số đã thuộc + số trên các nút chế độ sau mỗi lần chấm
+  const kn = FL_BASE.filter(id => S.mk[id] && S.mk[id][0] === 1).length, e = $('#flKn'), b = $('#flBarI'); if (e) e.textContent = 'Đã thuộc ' + kn.toLocaleString('vi-VN') + ' / ' + FL_BASE.length.toLocaleString('vi-VN'); if (b) b.style.width = (FL_BASE.length ? kn / FL_BASE.length * 100 : 0).toFixed(2) + '%';
+  document.querySelectorAll('[data-fm]').forEach(c => { const m = FL_MODES.find(x => x[0] === c.dataset.fm); if (m) c.textContent = m[1] + ' · ' + FL_BASE.filter(m[3]).length.toLocaleString('vi-VN'); });
+}
 views['lat-the'] = () => {
-  const sub = vstate.flSub, dk = vstate.flDeck, base = flBase();
+  const sub = vstate.flSub, dk = vstate.flDeck, base = flBase(); FL_BASE = base;
   const tp = todayPlan(), todayN = tp.due.v + tp.due.k + tp.due.p + tp.nw.v + tp.nw.k + tp.nw.p;
   const cnt = FL_MODES.map(m => base.filter(m[3]).length);
   const known = base.filter(id => S.mk[id] && S.mk[id][0] === 1).length;
@@ -1503,8 +1514,8 @@ views['lat-the'] = () => {
     <label><input type="checkbox" id="flRoma" ${vstate.flRoma ? 'checked' : ''}> Hiện romaji</label>
     <label><input type="checkbox" id="flRev" ${vstate.flRev ? 'checked' : ''}> Mặt trước tiếng Việt</label>
   </div></details>
-  <div class="flprog"><button class="flprev" id="flBack" disabled title="Quay lại thẻ vừa chấm (phím Backspace)">↶ Thẻ trước</button><span id="flLeft" style="margin-right:auto"></span><span>Đã thuộc ${known.toLocaleString('vi-VN')} / ${base.length.toLocaleString('vi-VN')}</span></div>
-  <div class="flbar"><i style="width:${(base.length ? known / base.length * 100 : 0).toFixed(2)}%"></i></div>
+  <div class="flprog"><button class="flprev" id="flBack" disabled title="Quay lại thẻ vừa chấm (phím Backspace)">↶ Thẻ trước</button><span id="flLeft" style="margin-right:auto"></span><span id="flKn">Đã thuộc ${known.toLocaleString('vi-VN')} / ${base.length.toLocaleString('vi-VN')}</span></div>
+  <div class="flbar"><i id="flBarI" style="width:${(base.length ? known / base.length * 100 : 0).toFixed(2)}%"></i></div>
   <div id="flArea"></div>
   <div class="flbtns" id="flBtns"><button class="no" id="flNo">✗ Chưa thuộc</button><button id="flFlip">↺ Lật thẻ</button><button class="ok" id="flOk">✓ Thuộc rồi</button></div>
   <div class="flhelp">Bấm vào thẻ để lật · 🔊 nghe đọc · vuốt phải = thuộc rồi, vuốt trái = chưa thuộc (thẻ quay lại cuối vòng).<br>Chấm nhầm thì bấm ↶ Thẻ trước để lật ngược về thẻ vừa rồi và chấm lại.<br>Bàn phím: Space lật · ← chưa thuộc · → thuộc rồi · Backspace thẻ trước · S nghe.</div>`;
@@ -1538,10 +1549,10 @@ function flFaces(id){
     vi = `<div class="flmean">${esc(x.vi)}</div><div class="flsmall">${esc(x.loai || '')}${hvOf(x.w) ? ' · Hán Việt: ' + esc(hvOf(x.w)) : ''}</div>`;
     more = x.vd ? `<div class="flnote"><div class="jp">${esc(x.vd)}</div>${x.vdk && x.vdk !== x.vd ? `<div class="flsmall jp">${esc(x.vdk)}</div>` : ''}<div>${esc(x.vdv)}</div></div>` : '';
   } else if (d === 'k') {
-    speak = (x.tu && x.tu[0]) ? x.tu[0].split('|')[1] : x.k; tag = 'Kanji · ' + x.lv + ' · ' + x.st + ' nét';
+    speak = kSay(x); tag = 'Kanji · ' + x.lv + ' · ' + x.st + ' nét';
     jp = `<div class="flterm ft1">${esc(x.k)}</div>`;
-    vi = `<div class="flmean">${esc(x.vi)}</div><div class="flsmall">Hán Việt: <b>${esc(x.hv)}</b></div><div class="flsmall jp">On: ${esc(onKata(x.on)) || '—'} · Kun: ${esc(x.kun) || '—'}</div>`;
-    more = (x.nho ? `<div class="flnote">💡 ${esc(x.nho)}</div>` : '') + ((x.tu || []).length ? `<div class="flnote">${x.tu.map(t2 => { const [w, r, m] = t2.split('|'); return `<div><span class="jp" style="font-size:17px">${esc(w)}</span> <span class="flsmall jp">${esc(r)}</span> — ${esc(m)}</div>`; }).join('')}</div>` : '');
+    vi = kBack(x, true);
+    more = '';
   } else {
     speak = x.jp; tag = 'Kaiwa · ' + x.title;
     jp = `<div class="flterm ${flSize(x.jp)}" style="font-family:var(--f-jp);font-weight:600">${esc(x.jp)}</div>${x.kana !== x.jp ? `<div class="flread" style="font-size:17px">${esc(x.kana)}</div>` : ''}${ro && x.ro ? `<div class="flroma">${esc(x.ro)}</div>` : ''}`;
@@ -1591,7 +1602,7 @@ function flAnswer(ok){
   FL.queue.shift();
   swipeMark(id, ok);
   if (ok) { FL.ok++; FL.no.delete(id); } else { FL.no.add(id); FL.queue.push(id); }
-  FL.flipped = false; flRender();
+  FL.flipped = false; flRender(); flStat();
 }
 /* Thẻ trước: lật ngược về thẻ vừa chấm, xoá kết quả chấm đó (như chưa từng chấm) */
 function flBack(){
@@ -1600,7 +1611,7 @@ function flBack(){
   set(S.mk, p.id, p.mk); set(S.cards, p.id, p.card);
   if (dayNum() === p.t) { S.meta.daily = p.daily; S.meta.streak = p.streak; set(S.meta.hist || (S.meta.hist = {}), p.t, p.h); }
   FL.queue = p.queue; FL.ok = p.ok; FL.no = new Set(p.no); FL.flipped = false;
-  save([p.id]); flRender();
+  save([p.id]); flRender(); flStat();
   const s2 = $('#flStage'); if (s2) { s2.classList.add('pageback'); s2.addEventListener('animationend', () => s2.classList.remove('pageback'), {once:true}); }
 }
 function flFly(dir){
@@ -1690,7 +1701,7 @@ function gmShowMissed(){
 function gmPool(src, lv){
   if (src === 'w') return gmWeak().map(id => { const v = VBYID.get(id), k = KBYID.get(id); return v ? {id, q:v.w, sub:v.r !== v.w ? v.r : '', a:gmShort(v.vi), say:v.r} : k ? {id, q:k.k, sub:'', a:gmShort(k.vi) + (k.hv ? ' · ' + k.hv : ''), say:(k.tu && k.tu[0]) ? k.tu[0].split('|')[1] : ''} : null; }).filter(x => x && x.a);
   if (src === 'thi') { const VW = new Map(V.map(v => [v.w, v])); return (THT[lv] || []).map(x => { const v = VW.get(x[0]); return {id:v ? v.id : 'thi:' + x[0], q:x[0], sub:x[1] !== x[0] ? x[1] : '', a:gmShort(x[2]), say:x[1]}; }); }
-  if (src === 'k') return kList(lv).filter(x => x.vi).map(x => ({id:x.id, q:x.k, sub:'', a:gmShort(x.vi) + (x.hv ? ' · ' + x.hv : ''), say:(x.tu && x.tu[0]) ? x.tu[0].split('|')[1] : ''}));
+  if (src === 'k') return kList(lv).filter(x => x.vi).map(x => ({id:x.id, q:x.k, sub:'', a:gmShort(x.vi) + (x.hv ? ' · ' + x.hv : ''), say:kSay(x)}));
   return V.filter(x => (lv && lv.startsWith('cd:') ? x.cd === lv.slice(3) : x.lv === lv) && x.vi).map(x => ({id:x.id, q:x.w, sub:x.r !== x.w ? x.r : '', a:gmShort(x.vi), say:x.r}));
 }
 function gmXp(n, quiet){ if (!quiet) { sfx(n > 20 ? 'win' : 'ok'); if (n <= 20) gmTick('ok'); } const before = GM_LVL(S.gm.xp); S.gm.xp = (S.gm.xp || 0) + n; const after = GM_LVL(S.gm.xp); if (after > before) setTimeout(() => toast('🏆 Lên cấp ' + after + '!'), 300); }
@@ -3652,7 +3663,7 @@ function showWrite(){
   $('#wRe').onclick = () => showWrite();
   $('#wPrev').onclick = () => { if (W2.i > 0) { W2.i--; showWrite(); } };
   $('#wNext').onclick = () => { if (W2.i < W2.chars.length - 1) { W2.i++; showWrite(); } else endSession(); };
-  say(isK ? ((kx.tu && kx.tu[0]) ? kx.tu[0].split('|')[1] : c) : c);
+  say(isK ? kSay(kx) : c);
   if (!strokes.length) { $('#wmsg').textContent = 'Chữ này (dạng cổ) chưa có dữ liệu thứ tự nét. Bấm Chữ sau ›'; return; }
   if (W2.mode === 'xem') { animStrokes(strokes, 0); return; }
   setupCanvas(strokes);
@@ -3761,7 +3772,7 @@ views['tien-do'].after = () => {
 };
 
 /* ================= Chọn bài tập ================= */
-const speakOf = x => deckOf(x.id) === 'v' ? x.r : deckOf(x.id) === 'k' ? ((x.tu && x.tu[0]) ? x.tu[0].split('|')[1] : x.k) : x.jp;
+const speakOf = x => deckOf(x.id) === 'v' ? x.r : deckOf(x.id) === 'k' ? kSay(x) : x.jp;
 function exChooser(ids, title){
   const learned = ids.filter(id => S.cards[id]), d = deckOf(ids[0] || 'v');
   const goN = ids.filter(id => { const x = BY.get(id); return deckOf(id) === 'v' && hasKanji(x.w); }).length;
