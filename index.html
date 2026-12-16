@@ -3513,12 +3513,34 @@ const ttSecs = lv => { const g = G.some(x => x.lv === lv), d = DH.some(x => x.lv
   return g ? [['doc', 'Đọc kanji', 7], ['viet', 'Viết kanji', 6], ['nghia', 'Nghĩa từ', 6], ['np', 'Ngữ pháp', 6], ['nghe', 'Nghe', 5]] : TT_SEC; };
 const TT_SEC = [['doc', 'Đọc kanji', 8], ['viet', 'Viết kanji', 7], ['nghia', 'Nghĩa từ', 8], ['nghe', 'Nghe', 7]];
 const TT_MIN = {N5:20, N4:25, N3:30, N2:30, N1:30};
+/* Chấm kiểu JLPT thật (16/12): điểm quy đổi 0–180, điểm đỗ từng cấp, điểm liệt từng phần */
+const JLPT = {N1:{pass:100, comb:false}, N2:{pass:90, comb:false}, N3:{pass:95, comb:false}, N4:{pass:90, comb:true}, N5:{pass:80, comb:true}};
+const JLPT_TIP = {
+  N5:'Đề thật: Từ vựng 20 phút · Ngữ pháp + Đọc 40 phút · Nghe 30 phút. Đỗ 80/180, phần Ngôn ngữ+Đọc ≥ 38/120, Nghe ≥ 19/60. Câu khó thì bỏ qua, làm câu chắc trước.',
+  N4:'Đề thật: Từ vựng 25 phút · Ngữ pháp + Đọc 55 phút · Nghe 35 phút. Đỗ 90/180, phần Ngôn ngữ+Đọc ≥ 38/120, Nghe ≥ 19/60.',
+  N3:'Đề thật: Từ vựng 30 phút · Ngữ pháp + Đọc 70 phút · Nghe 40 phút. Đỗ 95/180, mỗi phần ≥ 19/60. Đọc hiểu: đọc câu hỏi trước rồi mới đọc bài.',
+  N2:'Đề thật: Ngôn ngữ + Đọc 105 phút · Nghe 50 phút. Đỗ 90/180, mỗi phần ≥ 19/60. Chia giờ: từ vựng + ngữ pháp ~35 phút, còn lại để đọc.',
+  N1:'Đề thật: Ngôn ngữ + Đọc 110 phút · Nghe 55 phút. Đỗ 100/180, mỗi phần ≥ 19/60. Bài đọc dài: gạch ý chính mỗi đoạn, đừng dịch từng chữ.'};
+function jlptScore(lv, secs){
+  const sum = ks => { const s = secs.filter(x => ks.includes(x.k)); const tot = s.reduce((a, x) => a + x.tot, 0), ok = s.reduce((a, x) => a + x.ok, 0); return tot ? ok / tot : null; };
+  const kt = sum(['doc', 'viet', 'nghia', 'np']), dh = sum(['dh']), ng = sum(['nghe']), J = JLPT[lv];
+  const parts = J.comb
+    ? [{n:'Ngôn ngữ (từ vựng · ngữ pháp) + Đọc hiểu', sc:Math.round((dh == null ? kt : (kt * 3 + dh) / 4) * 120), max:120, min:38, est:dh == null}, {n:'Nghe hiểu', sc:Math.round((ng ?? 0) * 60), max:60, min:19}]
+    : [{n:'Ngôn ngữ (từ vựng · ngữ pháp)', sc:Math.round(kt * 60), max:60, min:19}, {n:'Đọc hiểu', sc:Math.round((dh ?? kt) * 60), max:60, min:19, est:dh == null}, {n:'Nghe hiểu', sc:Math.round((ng ?? 0) * 60), max:60, min:19}];
+  const total = parts.reduce((a, x) => a + x.sc, 0);
+  return {parts, total, pass:total >= J.pass && parts.every(x => x.sc >= x.min), need:J.pass};
+}
 views['thi-thu'] = () => {
   const lv = vstate.ttLv || 'N5', tt = S.tt || {};
-  return `<h2>Thi thử JLPT</h2><p class="sub">Mỗi lần bấm là một đề mới 30 câu lấy từ kho từ vựng đúng cấp: đọc kanji, viết kanji, nghĩa từ, nghe. Làm như thi thật: chọn xong là sang câu sau, cuối bài mới chấm.</p>
+  return `<h2>Thi thử JLPT</h2><p class="sub">Mỗi lần bấm là một đề mới 30 câu đúng cấp: đọc kanji, viết kanji, nghĩa từ, ngữ pháp, đọc hiểu, nghe. Làm như thi thật: hết giờ tự nộp bài, chấm điểm 0–180 như JLPT.</p>
   <div class="chips">${LV_V.map(l => `<button class="chip ${lv === l ? 'on' : ''}" data-ttl="${l}">${l}${tt[l] != null ? ' · ' + tt[l] + '%' : ''}</button>`).join('')}</div>
   <div class="panel" style="margin-top:10px"><b>Đề ${lv}</b> · 30 câu · gợi ý ${TT_MIN[lv]} phút<div class="small muted" style="margin-top:6px">${ttSecs(lv).map(x => x[1] + ' ' + x[2] + ' câu').join(' · ')}</div><div class="small muted" style="margin-top:6px">Đạt khi tổng từ 60% và phần nào cũng từ 40% (giống luật điểm liệt của JLPT).</div>${tt[lv] != null ? `<div style="margin-top:6px">Điểm cao nhất: <b>${tt[lv]}%</b></div>` : ''}</div>
   <div class="row" style="margin:12px 0"><button class="btn pri" id="ttGo">📝 Làm đề ${lv}</button></div>
+  ${(() => { const h = (S.ttH || {})[lv] || []; if (!h.length) return `<div class="panel small">🎯 Chấm như JLPT thật: điểm 0–180, đỗ từ <b>${JLPT[lv].pass}</b>, có điểm liệt từng phần. Làm 3 đề để app dự đoán khả năng đỗ.</div>`;
+    const last = h.slice(-3), avg = Math.round(last.reduce((a, x) => a + x.s, 0) / last.length), p = JLPT[lv].pass;
+    return `<div class="panel"><b>Dự đoán ${lv}: ${avg}/180</b> ${avg >= p + 15 ? '✅ khả năng đỗ cao' : avg >= p ? '🟡 sát điểm đỗ — luyện thêm phần yếu' : '🔴 còn thiếu ' + (p - avg) + ' điểm'}<div class="small muted" style="margin-top:4px">Các lần thi: ${h.slice(-8).map(x => x.s).join(' → ')} (đỗ từ ${p})</div><div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, avg / 180 * 100)}%"></i></div></div>`; })()}
+  <div class="panel small" style="margin-top:8px">💡 ${JLPT_TIP[lv]}</div>
+  <p class="small muted" style="margin-top:8px">Đề mẫu chính thức (miễn phí, có file nghe) của Ban tổ chức JLPT: <a href="https://www.jlpt.jp/samples/forlearners.html" target="_blank" rel="noopener">jlpt.jp — 問題例</a>. App không chép đề thật (bản quyền) mà soạn đề cùng dạng, cùng độ khó.</p>
   <a class="rvhero" href="#de-luyen"><span class="gmic">験</span><div><b>Đề luyện JLPT theo dạng câu</b><span>${Object.values(DT).reduce((a, b) => a + b.length, 0)} câu soạn theo đúng dạng đề thật N5–N1: đọc kanji, viết kanji, điền từ, đồng nghĩa, cách dùng, ngữ pháp, sắp xếp ★ · có giải thích</span></div><em>›</em></a>
   <p class="small muted">${G.some(g => g.lv === lv) && DH.some(d => d.lv === lv) ? 'Đề cấp này có đủ ngữ pháp + đọc hiểu.' : G.some(g => g.lv === lv) ? 'Đề cấp này đã có phần ngữ pháp. Chưa có bài đọc.' : 'Cấp này chưa có phần ngữ pháp và bài đọc (sẽ thêm sau).'}</p>`;
 };
@@ -3568,7 +3590,7 @@ function showThi(){
     : `<button class="btn pri" id="ttRe" style="font-size:20px;padding:16px 24px">🔊 Nghe</button><div class="hint">Nghe rồi chọn nghĩa đúng</div>`;
   body.innerHTML = `<div class="small muted" style="display:flex;justify-content:space-between"><span>Đề ${Q.lv} · ${secName}</span><span id="ttClk">⏱ ${ttClock()} / ${TT_MIN[Q.lv]}:00</span></div><div class="card" style="flex:0 0 auto;min-height:190px;cursor:default;margin-top:6px">${ask}</div><div class="opts" style="margin-top:12px">${q.opts.map((o, j) => `<button class="opt ${q.sec === 'doc' || q.sec === 'viet' ? 'jp' : ''}" data-o="${j}" style="${q.sec === 'doc' || q.sec === 'viet' ? 'font-size:20px' : ''}">${j + 1}. ${esc(o)}</button>`).join('')}</div>`;
   foot.innerHTML = Q.i ? '<button class="btn wide" id="ttBack">‹ Câu trước</button>' : '';
-  ttTimer = setInterval(() => { const c = $('#ttClk'); if (!c || !SES || !SES.thi) return clearInterval(ttTimer); c.textContent = '⏱ ' + ttClock() + ' / ' + TT_MIN[Q.lv] + ':00'; }, 1000);
+  ttTimer = setInterval(() => { const c = $('#ttClk'); if (!c || !SES || !SES.thi) return clearInterval(ttTimer); c.textContent = '⏱ ' + ttClock() + ' / ' + TT_MIN[Q.lv] + ':00'; if (Date.now() - Q.t0 >= TT_MIN[Q.lv] * 60000 && SES === Q) { toast('⏰ Hết giờ — nộp bài'); Q.i = Q.qs.length; showThi(); } }, 1000);
   if (q.sec === 'nghe') { say(q.x.r); $('#ttRe').onclick = () => say(q.x.r); }
   if (Q.pick[Q.i] != null) { const b0 = document.querySelector(`[data-o="${Q.pick[Q.i]}"]`); if (b0) b0.style.outline = '2px solid var(--ai)'; }
   if ($('#ttBack')) $('#ttBack').onclick = () => { Q.i--; showThi(); };
@@ -3589,11 +3611,19 @@ function thiResult(){
     S.tt = S.tt || {}; S.tt[Q.lv] = Math.max(pct, S.tt[Q.lv] || 0);
     wrong.filter(([q]) => q.x.id).forEach(([q]) => markOnly(q.x.id, false)); bump(Q.qs.length); save(wrong.map(([q]) => q.x.id).filter(Boolean));
   }
-  body.innerHTML = `<div style="text-align:center;margin:6px 0 12px"><div class="big s2">${pass ? '🎉' : '📝'}</div><h2>${pass ? 'ĐẠT' : 'Chưa đạt'} · ${ok} / ${Q.qs.length} câu · ${pct}%</h2><div class="small muted">Đề ${Q.lv} · làm trong ${Q.time}</div></div>
+  const J = jlptScore(Q.lv, secs);
+  if (!Q.savedJ) { Q.savedJ = true; S.ttH = S.ttH || {}; (S.ttH[Q.lv] = S.ttH[Q.lv] || []).push({t:dayNum(), s:J.total}); if (S.ttH[Q.lv].length > 30) S.ttH[Q.lv].shift(); save([]); }
+  const weak = secs.filter(x => x.tot && x.pct < 70).sort((a, b) => a.pct - b.pct);
+  const drill = {np:['🎮 Cày ngữ pháp ' + Q.lv, () => { endSession(); vstate.gLv = Q.lv; gmGram(); }], nghe:['🎧 Luyện nghe', () => { endSession(); location.hash = 'nghe-hieu'; }], dh:['📖 Luyện đọc hiểu', () => { endSession(); vstate.dhLv = Q.lv; location.hash = 'doc-hieu'; }], doc:['覚 Cày từ ' + Q.lv, () => { endSession(); vstate.gmSrc = 'v'; vstate.gmLv = Q.lv; gmCay(); }], viet:['✍️ Cày kanji ' + Q.lv, () => { endSession(); vstate.gmSrc = 'k'; vstate.gmLv = Q.lv; gmCay(); }], nghia:['覚 Cày từ hay ra đề', () => { endSession(); vstate.gmSrc = 'thi'; vstate.gmLv = Q.lv; gmCay(); }]};
+  body.innerHTML = `<div style="text-align:center;margin:6px 0 10px"><div class="big s2">${J.pass ? '🎉' : '📝'}</div><h2>${J.pass ? 'ĐỖ' : 'CHƯA ĐỖ'} · ${J.total} / 180 điểm</h2><div class="small muted">Đề ${Q.lv} · đỗ từ ${J.need} điểm · ${ok}/${Q.qs.length} câu đúng · làm trong ${Q.time}</div></div>
+  <div class="panel"><b>Bảng điểm kiểu JLPT</b>${J.parts.map(x => `<div style="margin:6px 0">${esc(x.n)}: <b>${x.sc}/${x.max}</b>${x.est ? ' <span class="small muted">(ước tính — đề này chưa có bài đọc)</span>' : ''}${x.sc < x.min ? ` <span style="color:var(--again)">· dưới điểm liệt ${x.min}</span>` : ''}<div class="bar"><i style="width:${x.sc / x.max * 100}%"></i></div></div>`).join('')}${J.pass ? '' : `<div class="small" style="margin-top:6px">Còn thiếu <b>${Math.max(0, J.need - J.total)}</b> điểm${J.parts.some(x => x.sc < x.min) ? ' và phải qua điểm liệt từng phần' : ''}.</div>`}</div>
+  ${weak.length ? `<div class="panel" style="margin-top:8px"><b>Phần cần luyện thêm</b>${weak.map(x => `<div class="row" style="margin-top:6px;align-items:center"><span style="flex:1">${esc(x.n)} · ${x.pct}%</span>${drill[x.k] ? `<button class="btn" data-drill="${x.k}">${drill[x.k][0]}</button>` : ''}</div>`).join('')}</div>` : ''}
+  <div class="panel small" style="margin-top:8px">Chi tiết từng dạng câu:</div>
   <div class="panel">${secs.map(x => `<div style="margin:4px 0">${esc(x.n)}: <b>${x.ok}/${x.tot}</b> · ${x.pct}%${x.pct < 40 ? ' <span style="color:var(--again)">(dưới 40% — liệt)</span>' : ''}<div class="bar"><i style="width:${x.pct}%"></i></div></div>`).join('')}</div>
   ${wrong.length ? `<h3>Câu sai (${wrong.length}) — đã đưa vào “Chưa thuộc” của Lật thẻ</h3><div style="display:grid;gap:8px">${wrong.map(([q, j]) => `<div class="panel" style="padding:10px 12px"><div class="small muted">${esc(SES.secs.find(x => x[0] === q.sec)[1])}</div><div><span class="jp" style="font-size:20px">${esc(q.x.w)}</span>${q.x.r !== q.x.w ? ` <span class="jp">${esc(q.x.r)}</span>` : ''} ${sayBtn(q.x.r)}</div><div>${esc(q.x.vi)}</div><div class="small">Bạn chọn: <span style="color:var(--again)">${Q.pick[j] == null ? '(bỏ trống)' : esc(q.opts[Q.pick[j]])}</span> · Đúng: <span style="color:var(--good)">${esc(q.right)}</span></div></div>`).join('')}</div>` : '<p style="text-align:center">Không sai câu nào 👏</p>'}`;
   foot.innerHTML = `<div class="row" style="width:100%;flex-wrap:nowrap">${wrong.some(([q]) => q.x.id) ? '<button class="btn" id="ttFl" style="flex:1">Lật thẻ câu sai</button>' : ''}<button class="btn pri" id="ttNew" style="flex:1">Đề mới</button></div>`;
   $('#ttNew').onclick = () => startThi(Q.lv);
+  body.querySelectorAll('[data-drill]').forEach(b => b.onclick = () => drill[b.dataset.drill][1]());
   if ($('#ttFl')) $('#ttFl').onclick = () => { const ids = wrong.map(([q]) => q.x.id).filter(Boolean); endSession(); openFlash(ids, 'Câu sai đề ' + Q.lv); };
 }
 
