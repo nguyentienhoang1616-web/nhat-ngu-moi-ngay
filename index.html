@@ -568,7 +568,13 @@ a,button,.opt,.mod,label{touch-action:manipulation;-webkit-tap-highlight-color:t
 "use strict";
 /* ================= Dữ liệu ================= */
 const RAW = JSON.parse(document.getElementById('data').textContent);
-const V = RAW.v.map(a => ({id:a[0], w:a[1], r:a[2], lv:a[3], vi:a[4], loai:a[5], vd:a[6], vdk:a[7], vdv:a[8], tp:a[9] || 'khac'}));
+const V = RAW.v.map(a => ({id:a[0], w:a[1], r:a[2], lv:a[3], vi:a[4], loai:a[5], vd:a[6], vdk:a[7], vdv:a[8], tp:a[9] || 'khac', cd:a[10] || ''}));
+const CD = [['nha-thue','🏠 Nhà thuê'],['thu-tuc','🏛️ Thủ tục · thành phố'],['ngan-hang','🏦 Ngân hàng · bưu điện'],['luong-thue','💴 Lương · thuế · bảo hiểm'],['dien-nuoc','💡 Điện nước · điện thoại'],
+  ['nha-may','🏭 Nhà máy · kho'],['xin-viec','💼 Xin việc · ca làm'],['xay-dung','🏗️ Công trường'],['kaigo','🧓 Điều dưỡng kaigo'],['nha-hang-ks','🍳 Nhà hàng · khách sạn · nông nghiệp'],
+  ['konbini','🏪 Konbini · siêu thị'],['an-ngoai','🍜 Ăn ngoài · gọi món'],['nhan-mac','🏷️ Nhãn mác'],['tien-gia','💳 Tiền · giá · thanh toán'],['online-giao-hang','📦 Mua online · giao hàng'],
+  ['tau-xe','🚃 Tàu · xe buýt'],['xe-dap-oto','🚲 Xe đạp · ô tô'],['benh-vien','🏥 Bệnh viện · nhà thuốc'],['khan-cap','🚨 Khẩn cấp · thiên tai'],['bien-bao','⚠️ Biển báo'],
+  ['rac-khu-pho','🗑️ Rác · khu phố'],['con-cai','🧒 Con cái · nhà trẻ'],['dien-thoai-app','📱 Điện thoại · app'],['mua-le-hoi','🎎 Mùa · lễ tết'],['lam-dep-giai-tri','♨️ Làm đẹp · onsen · giải trí']].filter(c => V.some(x => x.cd === c[0]));
+const vList = lv => lv === 'Đời sống' ? V.filter(x => x.lv === lv && x.cd === (vstate.vCd || (CD[0] || [])[0])) : V.filter(x => x.lv === lv);
 const TOPICS = RAW.tp || [['khac', 'Từ khác']];
 const K = RAW.k.map(a => ({id:a[0], k:a[1], lv:a[2], st:a[3], on:a[4], kun:a[5], vi:a[6], hv:a[7], nho:a[8], tu:a[9]}));
 const P = RAW.p; // [{slug,title,phrases:[[jp,kana,vi,ai,muc,ghi,ro]], dialogs:[{title,lines:[[who,role,jp,kana,vi,ro]]}]}]
@@ -584,8 +590,11 @@ const K2V = new Map(); // chữ kanji -> các từ có chữ đó
 V.forEach(v => { for (const ch of new Set([...v.w])) if (KMAP.has(ch)) { if (!K2V.has(ch)) K2V.set(ch, []); K2V.get(ch).push(v); } });
 K.forEach(x => { if (!x.tu.length && K2V.has(x.k)) x.tu = K2V.get(x.k).slice().sort((a, b) => 'N5N4N3N2N1'.indexOf(a.lv) - 'N5N4N3N2N1'.indexOf(b.lv)).slice(0, 2).map(v => v.w + '|' + v.r + '|' + v.vi); });
 const LV_V = ['N5','N4','N3','N2','N1'];
-const LV_VX = LV_V.concat(['Thông dụng','Katakana','Từ lóng']).filter((l, i) => i < 5 || V.some(x => x.lv === l));
-const LV_K = ['N5','N4','N3','N2','N1','Ngoài JLPT','Nhân danh','Hay gặp khác'];
+const LV_VX = LV_V.concat(['Đời sống','Thông dụng','Katakana','Từ lóng']).filter((l, i) => i < 5 || V.some(x => x.lv === l));
+const LV_K = ['N5','N4','N3','N2','N1','Ngoài đời','Ngoài JLPT','Nhân danh','Hay gặp khác'];
+let K_DOI = null; // kanji gặp trên biển báo, giấy tờ, nhãn mác (lấy từ các từ Đời sống), hay gặp nhất trước
+function kDoi(){ if (K_DOI) return K_DOI; const n = new Map(); V.filter(x => x.lv === 'Đời sống').forEach(x => { for (const c of new Set(x.w.match(/[一-鿿々]/g) || [])) n.set(c, (n.get(c) || 0) + 1); }); const byK = new Map(K.map(k => [k.k, k])); K_DOI = [...n.entries()].sort((a, b) => b[1] - a[1]).map(e => byK.get(e[0])).filter(Boolean); return K_DOI; }
+const kList = lv => lv === 'Ngoài đời' ? kDoi() : K.filter(x => x.lv === lv);
 const deckOf = id => id[0] === 'v' ? 'v' : id[0] === 'k' ? 'k' : 'p';
 const DECK_NAME = {v:'Từ vựng', k:'Kanji', p:'Kaiwa'};
 
@@ -869,12 +878,13 @@ function mix(due, news){ // xen thẻ mới vào giữa thẻ ôn
 /* ---- Từ vựng ---- */
 const PER_V = 20;
 views['tu-vung'] = () => {
-  const lv = vstate.vLv, list = V.filter(x => x.lv === lv), pages = Math.ceil(list.length / PER_V);
+  const lv = vstate.vLv, list = vList(lv), pages = Math.ceil(list.length / PER_V);
   vstate.vPage = Math.min(vstate.vPage, pages - 1);
   const pg = list.slice(vstate.vPage * PER_V, (vstate.vPage + 1) * PER_V);
   const pr = progressOf(list.map(x => x.id)), pp = progressOf(pg.map(x => x.id));
-  return `<h2>Từ vựng</h2><p class="sub">${V.length.toLocaleString('vi-VN')} từ theo cấp JLPT, thêm từ thông dụng ngoài đời, từ katakana và từ lóng / tiếng Kansai. Mỗi từ có cách đọc, nghĩa và câu ví dụ.</p>
+  return `<h2>Từ vựng</h2><p class="sub">${V.length.toLocaleString('vi-VN')} từ theo cấp JLPT, thêm <b>từ đời sống ở Nhật theo tình huống</b>, từ thông dụng, từ katakana và từ lóng / tiếng Kansai. Mỗi từ có cách đọc, nghĩa và câu ví dụ.</p>
   <div class="chips">${LV_VX.map(l => `<button class="chip ${l === lv ? 'on' : ''}" data-lv="${l}">${l} · ${V.filter(x => x.lv === l).length}</button>`).join('')}</div>
+  ${lv === 'Đời sống' ? `<div class="chips" style="margin-top:6px">${CD.map(c => `<button class="chip ${c[0] === (vstate.vCd || CD[0][0]) ? 'on' : ''}" data-cd="${c[0]}">${c[1]} · ${V.filter(x => x.cd === c[0]).length}</button>`).join('')}</div>` : ''}
   <div class="panel" style="margin-top:8px"><div class="row" style="justify-content:space-between"><span><b>${lv}</b>: đã học ${pr.learned}/${pr.total} · thuộc ${pr.known} · đến hạn ${pr.due}</span></div><div class="bar"><i style="width:${(pr.learned / pr.total * 100).toFixed(1)}%"></i></div></div>
   <div class="pager"><button class="btn ghost" id="pv" ${vstate.vPage ? '' : 'disabled'}>‹</button><b>Bài ${vstate.vPage + 1} / ${pages} · đã học ${pp.learned}/${pp.total}</b><button class="btn ghost" id="nx" ${vstate.vPage < pages - 1 ? '' : 'disabled'}>›</button></div>
   <div class="row" style="margin-bottom:10px"><button class="btn pri" id="learnPage">▶ Lật thẻ bài này</button><button class="btn" id="quizPage">Bài tập · ôn lại</button><button class="btn ghost" id="quizLv">Bài tập cả ${lv}</button></div>
@@ -882,7 +892,8 @@ views['tu-vung'] = () => {
 };
 views['tu-vung'].after = () => {
   document.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { vstate.vLv = b.dataset.lv; vstate.vPage = 0; saveUi(); route(); });
-  const pageIds = () => V.filter(x => x.lv === vstate.vLv).slice(vstate.vPage * PER_V, (vstate.vPage + 1) * PER_V).map(x => x.id);
+  document.querySelectorAll('[data-cd]').forEach(b => b.onclick = () => { vstate.vCd = b.dataset.cd; vstate.vPage = 0; saveUi(); route(); });
+  const pageIds = () => vList(vstate.vLv).slice(vstate.vPage * PER_V, (vstate.vPage + 1) * PER_V).map(x => x.id);
   $('#pv').onclick = () => { vstate.vPage--; saveUi(); route(); };
   $('#nx').onclick = () => { vstate.vPage++; saveUi(); route(); };
   $('#learnPage').onclick = () => openFlash(pageIds(), 'Từ vựng ' + vstate.vLv + ' · bài ' + (vstate.vPage + 1));
@@ -895,12 +906,12 @@ function bindOpen(){ document.querySelectorAll('[data-open]').forEach(el => el.o
 /* ---- Kanji ---- */
 const PER_K = 30;
 views['kanji'] = () => {
-  const lv = vstate.kLv, list = K.filter(x => x.lv === lv), pages = Math.ceil(list.length / PER_K);
+  const lv = vstate.kLv, list = kList(lv), pages = Math.ceil(list.length / PER_K);
   vstate.kPage = Math.min(vstate.kPage, pages - 1);
   const pg = list.slice(vstate.kPage * PER_K, (vstate.kPage + 1) * PER_K);
   const pr = progressOf(list.map(x => x.id));
   return `<h2>Kanji thường dùng</h2><p class="sub">${K.filter(x => x.lv !== 'Nhân danh' && x.lv !== 'Hay gặp khác').length.toLocaleString('vi-VN')} chữ Jōyō (常用漢字) người Nhật dùng hằng ngày, thêm ${K.filter(x => x.lv === 'Nhân danh').length} chữ nhân danh (tên người, tên đất) và ${K.filter(x => x.lv === 'Hay gặp khác').length} chữ ngoài bảng hay gặp. Mỗi chữ có nghĩa, âm đọc và từ ví dụ; chữ Jōyō có thêm mẹo nhớ bằng hình.</p>
-  <div class="chips">${LV_K.map(l => `<button class="chip ${l === lv ? 'on' : ''}" data-klv="${l}">${l} · ${K.filter(x => x.lv === l).length}</button>`).join('')}</div>
+  <div class="chips">${LV_K.filter(l => kList(l).length).map(l => `<button class="chip ${l === lv ? 'on' : ''}" data-klv="${l}">${l === 'Ngoài đời' ? '🏙️ ' : ''}${l} · ${kList(l).length}</button>`).join('')}</div>${lv === 'Ngoài đời' ? '<p class="small muted" style="margin:6px 0 0">Kanji hay gặp trên biển báo, giấy tờ, nhãn mác, nơi làm việc ở Nhật. Chữ gặp nhiều nhất đứng trước.</p>' : ''}
   <div class="panel" style="margin-top:8px"><b>${lv}</b>: đã học ${pr.learned}/${pr.total} · thuộc ${pr.known} · đến hạn ${pr.due}<div class="bar"><i style="width:${(pr.learned / pr.total * 100).toFixed(1)}%"></i></div></div>
   <div class="pager"><button class="btn ghost" id="pv" ${vstate.kPage ? '' : 'disabled'}>‹</button><b>Bài ${vstate.kPage + 1} / ${pages}</b><button class="btn ghost" id="nx" ${vstate.kPage < pages - 1 ? '' : 'disabled'}>›</button></div>
   <div class="row" style="margin-bottom:10px"><button class="btn pri" id="learnPage">▶ Lật thẻ bài này</button><button class="btn" id="quizPage">Bài tập · ôn lại</button><button class="btn ghost" id="quizLv">Bài tập cả ${lv}</button></div>
@@ -908,12 +919,12 @@ views['kanji'] = () => {
 };
 views['kanji'].after = () => {
   document.querySelectorAll('[data-klv]').forEach(b => b.onclick = () => { vstate.kLv = b.dataset.klv; vstate.kPage = 0; saveUi(); route(); });
-  const pageIds = () => K.filter(x => x.lv === vstate.kLv).slice(vstate.kPage * PER_K, (vstate.kPage + 1) * PER_K).map(x => x.id);
+  const pageIds = () => kList(vstate.kLv).slice(vstate.kPage * PER_K, (vstate.kPage + 1) * PER_K).map(x => x.id);
   $('#pv').onclick = () => { vstate.kPage--; saveUi(); route(); };
   $('#nx').onclick = () => { vstate.kPage++; saveUi(); route(); };
   $('#learnPage').onclick = () => openFlash(pageIds(), 'Kanji ' + vstate.kLv + ' · bài ' + (vstate.kPage + 1));
   $('#quizPage').onclick = () => exChooser(pageIds(), 'Kanji ' + vstate.kLv + ' · bài ' + (vstate.kPage + 1));
-  $('#quizLv').onclick = () => exChooser(K.filter(x => x.lv === vstate.kLv).map(x => x.id), 'Kanji cả ' + vstate.kLv);
+  $('#quizLv').onclick = () => exChooser(kList(vstate.kLv).map(x => x.id), 'Kanji cả ' + vstate.kLv);
   bindOpen();
 };
 
@@ -966,9 +977,20 @@ views['chu-cai'].after = () => {
 };
 
 /* ---- Tra cứu ---- */
-views['tra-cuu'] = () => `<h2>Tra cứu</h2><p class="sub">Gõ chữ Nhật, romaji hoặc tiếng Việt (không dấu cũng được).</p>
+views['tra-cuu'] = () => `<h2>Tra cứu</h2><p class="sub">Bấm 🎤 rồi nói — hoặc gõ chữ Nhật, romaji, tiếng Việt (không dấu cũng được).</p>
+  <div class="row" style="gap:8px;margin-bottom:8px"><button class="btn pri" id="qMicV" data-lang="vietnamese" style="flex:1">🎤 Nói tiếng Việt</button><button class="btn" id="qMicJ" style="flex:1">🎤 Nói tiếng Nhật</button></div><div class="small muted" id="qLive" style="min-height:1.2em;margin-bottom:6px"></div>
   <input class="search" id="q" type="search" placeholder="vd: taberu, 食べる, ăn, học sinh" value="${esc(vstate.q)}" autocomplete="off"><div id="res" style="margin-top:12px"></div>`;
-views['tra-cuu'].after = () => { const q = $('#q'); q.oninput = () => { vstate.q = q.value; saveUi(); renderSearch(); }; renderSearch(); setTimeout(() => q.focus(), 50); };
+views['tra-cuu'].after = () => { const q = $('#q'); q.oninput = () => { vstate.q = q.value; saveUi(); renderSearch(); }; renderSearch();
+  if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => q.focus(), 50); // điện thoại: không bật bàn phím, dùng nút nói
+  const put = txt => { txt = (txt || '').replace(/[。、．.,!?！？「」]/g, ' ').trim(); if (!txt) return; q.value = txt; q.oninput(); $('#qLive').textContent = '🔎 ' + txt; };
+  $('#qMicJ').onclick = () => micToggle($('#qMicJ'), $('#qLive'), put, '');
+  $('#qMicV').onclick = () => { const b = $('#qMicV'), live = $('#qLive');
+    if (SR && navigator.onLine) { // có mạng: bộ nghe tiếng Việt của điện thoại (nhanh, chuẩn)
+      stopRecog(); const r = new SR(); r.lang = 'vi-VN'; r.interimResults = true; r.maxAlternatives = 1; b.classList.add('on'); live.textContent = '🎙️ Đang nghe… nói tiếng Việt';
+      r.onresult = e => { const s = [...e.results].map(x => x[0].transcript).join(''); live.textContent = '🎙️ ' + s; if (e.results[e.results.length - 1].isFinal) put(s); };
+      r.onerror = () => { live.textContent = 'Không nghe rõ — bấm 🎤 nói lại.'; }; r.onend = () => b.classList.remove('on'); try { r.start(); } catch (e) {} return; }
+    whToggle(b, live, put, ''); // mất mạng: bộ nghe AI trên máy, chế độ tiếng Việt
+  }; };
 const ROC = new Map();
 const roOf = x => { let r = ROC.get(x.id); if (r === undefined) { r = romaji(x.r).replace(/[\s']/g, ''); ROC.set(x.id, r); } return r; };
 function renderSearch(){
@@ -1010,7 +1032,7 @@ views['cai-dat'].after = () => {
   document.querySelectorAll('[data-off]').forEach(b => b.onclick = () => offGet(b.dataset.off, b).then(offCheck)); offCheck().catch(() => {});
   const oa = $('#offAll'); if (oa) oa.onclick = async () => { oa.disabled = true; const st = $('#offSt');
     try { st.textContent = '⏬ Đang tải bộ nghe AI…'; WH_LIVE = st; await whLoad(st); } catch (e) { st.textContent = 'Bộ nghe AI chưa tải được (mạng yếu) — tải phần giọng trước.'; }
-    for (const k of ['kaiwa', 'n54', 'thi']) { const b = document.querySelector(`[data-off="${k}"]`); if (b && document.body.contains(b)) await offGet(k, b); }
+    for (const k of ['kaiwa', 'n54', 'doi', 'thi']) { const b = document.querySelector(`[data-off="${k}"]`); if (b && document.body.contains(b)) await offGet(k, b); }
     oa.textContent = '✅ Đã tải xong — mất mạng vẫn học đủ'; offCheck().catch(() => {}); };
   const s = ST(), num = (id, k, max) => { $(id).onchange = e => { s[k] = Math.max(0, Math.min(max, parseInt(e.target.value, 10) || 0)); save(); }; };
   num('#sNV', 'newV', 100); num('#sNK', 'newK', 50); num('#sNP', 'newP', 50);
@@ -1038,7 +1060,7 @@ function detailHtml(id){
     <div style="text-align:center"><div class="big s1">${esc(x.k)}</div><div class="meaning">${esc(x.vi)}</div><div class="hint">Hán Việt: <b>${esc(x.hv)}</b></div></div>
     <dl class="kv" style="margin-top:12px"><dt>Âm On</dt><dd class="jp">${esc(onKata(x.on))}${ST().romaji && x.on ? ' <span class="muted small">(' + esc(romaji(x.on)) + ')</span>' : ''}</dd><dt>Âm Kun</dt><dd class="jp">${esc(x.kun) || '—'}${ST().romaji && x.kun ? ' <span class="muted small">(' + esc(romaji(x.kun.replace(/[.\-]/g, ''))) + ')</span>' : ''}</dd></dl>
     ${x.nho ? `<div class="mnemo" style="margin-top:10px">💡 ${esc(x.nho)}</div>` : ''}
-    <h3>Từ hay gặp</h3><div class="list">${(x.tu || []).map(t => { const [w, r, m] = t.split('|'); return `<div class="item"><div style="min-width:0"><div class="w">${esc(w)}</div><div class="r">${esc(r)}</div></div><div class="m">${esc(m)}</div>${sayBtn(r)}</div>`; }).join('')}
+    <h3>Từ hay gặp</h3><div class="list">${(x.tu || []).map(t => { const [w, r, m] = t.split('|'); return `<div class="item"><div style="min-width:0"><div class="w">${esc(w)}</div><div class="r">${esc(r)}</div></div><div class="m">${esc(m)}</div>${sayBtn(r)}</div>`; }).join('')}</div>${(() => { const dz = V.filter(v => v.lv === 'Đời sống' && v.w.includes(x.k)).slice(0, 8); return dz.length ? `<h3>🏙️ Gặp ngoài đời ở Nhật</h3><div class="list">${dz.map(v => `<div class="item"><div style="min-width:0"><div class="w">${esc(v.w)}</div><div class="r">${esc(v.r)}</div></div><div class="m">${esc(gmShort(v.vi))}</div>${sayBtn(v.r)}</div>`).join('')}` : ''; })()}<div>
     ${words.map(v => `<div class="item" data-open="${v.id}"><span class="tag">${v.lv}</span><div style="min-width:0"><div class="w">${esc(v.w)}</div><div class="r">${esc(v.r)}</div></div><div class="m">${esc(v.vi)}</div></div>`).join('')}</div>`; }
   return `<div class="row" style="justify-content:space-between"><span class="tag">${esc(x.title)}</span><button class="iconbtn" data-close>✕</button></div><div style="margin-top:12px" class="jp meaning">${esc(x.jp)}</div><div class="kana jp muted">${esc(x.kana)}</div><p>${esc(x.vi)}</p>`;
 }
@@ -2560,6 +2582,7 @@ function offPacks(){
   return [
     ['kaiwa', '💬 Kaiwa + hội thoại', f(PH.map(x => x.jp).concat(P.flatMap(s => s.dialogs.flatMap(d => d.lines.map(l => l[2])))))],
     ['n54', '🔤 Từ N5–N4 + nghĩa Việt + câu ví dụ', f(V.filter(v => v.lv === 'N5' || v.lv === 'N4').flatMap(v => [v.r, 'vi:' + gmShort(v.vi), v.vd]))],
+    ['doi', '🏙️ Từ đời sống ở Nhật + nghĩa Việt + câu ví dụ', f(V.filter(v => v.lv === 'Đời sống').flatMap(v => [v.r, 'vi:' + gmShort(v.vi), v.vd]))],
     ['n3', '🔤 Từ N3 + nghĩa Việt', f(V.filter(v => v.lv === 'N3').flatMap(v => [v.r, 'vi:' + gmShort(v.vi), v.vd]))],
     ['thi', '🎧 Đề nghe JLPT + từ hay ra thi', f(Object.values(NGT).flat().flatMap(ngtSeq).concat(Object.values(THT).flat().flatMap(x => [x[1], 'vi:' + gmShort(x[2])])))],
   ];
@@ -2567,8 +2590,8 @@ function offPacks(){
 function offPanel(){
   if (!/^https?:/.test(location.protocol) || !('caches' in window) || !Object.keys(AM).length) return '';
   return `<div class="panel" style="margin-top:12px"><b>📥 Tải giọng về máy (nghe không cần mạng)</b><div class="small muted" style="margin:4px 0 8px">Nên dùng Wi-Fi. Đã tải thì đi tàu, mất sóng vẫn nghe được giọng Nhật rõ. Mỗi file ~10–25KB.</div>
-    <button class="btn pri" id="offAll" style="width:100%;margin-bottom:6px">📥 Tải hết 1 lần — bộ nghe AI + kaiwa + từ N5–N4 + đề nghe (~190MB)</button>
-    ${offPacks().map(p => `<div class="row" style="justify-content:space-between;margin-top:6px"><span class="small">${p[1]} · ${p[2].length} file (~${Math.round(p[2].length * 16 / 1024)}MB)</span><button class="btn" data-off="${p[0]}">Tải</button></div>`).join('')}
+    <button class="btn pri" id="offAll" style="width:100%;margin-bottom:6px">📥 Tải hết 1 lần — bộ nghe AI + kaiwa + từ N5–N4 + từ đời sống + đề nghe</button>
+    ${offPacks().filter(p => p[2].length).map(p => `<div class="row" style="justify-content:space-between;margin-top:6px"><span class="small">${p[1]} · ${p[2].length} file (~${Math.round(p[2].length * 16 / 1024)}MB)</span><button class="btn" data-off="${p[0]}">Tải</button></div>`).join('')}
     <div class="small" id="offSt" style="margin-top:8px"></div><div class="small" id="offChk" style="margin-top:8px;line-height:1.7"></div></div>`;
 }
 async function offCheck(){
@@ -2773,7 +2796,7 @@ async function whToggle(btn, live, onText, expect){
       if (peak < 0.02) { live.innerHTML = 'Không nghe thấy tiếng — nói to hơn, cầm điện thoại gần miệng.'; return; }
       { const th = peak * 0.08; let a = 0, b = pcm.length - 1; while (a < b && Math.abs(pcm[a]) < th) a++; while (b > a && Math.abs(pcm[b]) < th) b--; pcm = pcm.slice(Math.max(0, a - 4000), Math.min(pcm.length, b + 4000)); } // cắt khoảng lặng đầu/cuối
       const asr = await whLoad(live); live.innerHTML = '🤖 AI đang nghe lại câu bạn nói… (điện thoại yếu có thể mất 5–10 giây)';
-      const out = await asr(pcm, {language:'japanese', task:'transcribe', max_new_tokens:96});
+      const out = await asr(pcm, {language:btn.dataset.lang || 'japanese', task:'transcribe', max_new_tokens:96});
       txt = String(out && out.text || '').trim();
       if (/ご視聴|チャンネル登録|字幕/.test(txt) && dec.duration < 6) txt = '';
       txt = txt.replace(/(^|[^0-9０-９])([0-9０-９])(?![0-9０-９])/g, (m, a, d) => a + '〇一二三四五六七八九'[+d.normalize('NFKC')]);
