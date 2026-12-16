@@ -530,6 +530,10 @@ a,button,.opt,.mod,label{touch-action:manipulation;-webkit-tap-highlight-color:t
 .phrase{content-visibility:auto;contain-intrinsic-size:auto 96px}
 @media (pointer:coarse){nav.tabs{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--surface)}.hero2{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(255,255,255,.28)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.hc-toks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.hc-t{display:inline-flex;flex-direction:column;align-items:center;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:5px 9px;font:inherit;color:var(--ink);max-width:100%;cursor:pointer;line-height:1.25}
+.hc-t b{font-size:18px;font-weight:600}.hc-t small{font-size:11px;color:var(--muted)}.hc-t i{font-style:normal;font-size:12px;color:var(--muted);text-align:center}.hc-t u{text-decoration:none;font-size:11px;color:var(--accent,#c2410c);text-align:center}
+.hc-t.nw{border-color:var(--accent,#c2410c)}.hc-t.ok{opacity:.8}.hc-t.part{background:transparent;border-style:dashed;cursor:default}.hc-t.unk{background:transparent;cursor:default;opacity:.85}.hc-t.raw{border:none;background:none;padding:5px 2px;cursor:default}
 </style>
 
 <div class="app">
@@ -1008,6 +1012,228 @@ function renderSearch(){
   bindOpen();
 }
 
+/* ================= Trợ lý câu: Hiểu câu Nhật (chụp · dán · nói) · Muốn nói gì (nói tiếng Việt → câu Nhật) ================= */
+const JP_RE = /[぀-ヿ一-鿿々]/;
+const PART = {'は':'trợ từ chủ đề (đọc "wa")','が':'trợ từ chủ ngữ / nhưng','を':'trợ từ tân ngữ (đọc "o")','に':'ở / vào / đến / cho','で':'tại / bằng','へ':'về phía (đọc "e")','と':'và / cùng với / rằng','も':'cũng','の':'của','か':'không? (hỏi) / hoặc','ね':'nhỉ / nhé','よ':'đấy (nhấn mạnh)','な':'(nối tính từ な) / đừng','や':'và (liệt kê)',
+  'から':'từ / vì','まで':'đến','までに':'trước (hạn chót)','より':'hơn / từ','など':'vân vân','だけ':'chỉ','しか':'chỉ (đi với phủ định)','って':'nghe nói / là (văn nói)','けど':'nhưng','けれど':'nhưng','けれども':'nhưng','ので':'vì','のに':'thế mà / để','ながら':'vừa … vừa','でも':'nhưng / dù','ても':'dù … cũng','ば':'nếu','たら':'nếu / khi','には':'đối với / ở','では':'ở … thì','とか':'nào là','ずつ':'mỗi','ごろ':'khoảng (giờ)','ぐらい':'khoảng','くらい':'khoảng','ほど':'khoảng / đến mức','ばかり':'toàn là / vừa mới',
+  'です':'là (lịch sự)','でした':'đã là (lịch sự)','でしょう':'chắc là','でしょうか':'… phải không ạ?','ですか':'… phải không?','ですね':'… nhỉ','ですよ':'… đấy','だ':'là (thân mật)','だった':'đã là','だろう':'chắc là','ではありません':'không phải','じゃありません':'không phải','じゃない':'không phải','ではない':'không phải',
+  'ます':'đuôi lịch sự','ません':'không (lịch sự)','ました':'đã (lịch sự)','ましょう':'cùng … nào','ください':'xin hãy','ないでください':'xin đừng','いる':'đang … / có (người, con vật)','います':'đang … / có (người, con vật)','いました':'đã đang … / đã có','いません':'không có / không đang','ある':'có (đồ vật)','あります':'có (đồ vật)','ありません':'không có','ありました':'đã có','おく':'làm sẵn','しまう':'… mất / xong hẳn','みる':'thử làm','さん':'anh / chị / ông / bà','ちゃん':'bé / em (thân)','くん':'cậu (gọi nam)','さま':'ngài / quý khách'};
+let DRULES = null;
+function dRules(){
+  if (DRULES) return DRULES; const R = [];
+  const MASU = [['ます','lịch sự'],['ません','không (lịch sự)'],['ました','đã (lịch sự)'],['ませんでした','đã không (lịch sự)'],['ましょう','cùng … nào'],['ませんか','… không? (mời)'],['たい','muốn'],['たくない','không muốn'],['たかった','đã muốn'],['ながら','vừa … vừa'],['なさい','hãy (ra lệnh)'],['すぎる','quá …'],['やすい','dễ …'],['にくい','khó …'],['かた','cách …']];
+  const NAI = [['ない','không'],['なかった','đã không'],['なくて','không … nên'],['ないで','đừng / không …'],['なければ','nếu không'],['なきゃ','phải (văn nói)']];
+  const TE = [['て','dạng て (rồi / và)'],['た','đã (quá khứ)'],['たら','nếu / khi'],['ても','dù … cũng'],['たり','lúc thì …'],['ては','… thì']];
+  const ADJ = [['くない','không'],['くなかった','đã không'],['かった','đã (quá khứ)'],['くて','và / nên'],['く','(cách …)'],['ければ','nếu'],['さ','độ (danh từ)'],['そう','trông có vẻ'],['すぎる','quá'],['くなる','trở nên']];
+  const G5 = [['く','き','か','け','こ','い',0],['ぐ','ぎ','が','げ','ご','い',1],['す','し','さ','せ','そ','し',0],['つ','ち','た','て','と','っ',0],['ぬ','に','な','ね','の','ん',1],['ぶ','び','ば','べ','ぼ','ん',1],['む','み','ま','め','も','ん',1],['る','り','ら','れ','ろ','っ',0],['う','い','わ','え','お','っ',0]];
+  const voi = s => s.replace(/^て/, 'で').replace(/^た/, 'だ');
+  for (const [u, i, a, e, o, t, vo] of G5) {
+    MASU.forEach(([s, l]) => R.push([i + s, u, l, 1])); NAI.forEach(([s, l]) => R.push([a + s, u, l, 1]));
+    R.push([a + 'れる', u, 'bị / được (bị động)', 1], [a + 'せる', u, 'bắt / cho (sai khiến)', 1], [e + 'る', u, 'có thể (khả năng)', 1], [e + 'ば', u, 'nếu', 1], [o + 'う', u, '… nào / định (ý chí)', 1]);
+    TE.forEach(([s, l]) => R.push([t + (vo ? voi(s) : s), u, l, 1]));
+  }
+  TE.forEach(([s, l]) => R.push(['っ' + s, 'く', l, 1])); // 行って
+  MASU.forEach(([s, l]) => R.push([s, 'る', l, 2])); NAI.forEach(([s, l]) => R.push([s, 'る', l, 2])); TE.forEach(([s, l]) => R.push([s, 'る', l, 2]));
+  R.push(['られる', 'る', 'bị / được / có thể', 2], ['させる', 'る', 'bắt / cho (sai khiến)', 2], ['れば', 'る', 'nếu', 2], ['よう', 'る', '… nào / định (ý chí)', 2], ['ろ', 'る', 'hãy (mệnh lệnh)', 2]);
+  for (const [st, base] of [['し', 'する'], ['き', 'くる'], ['来', '来る']]) { MASU.forEach(([s, l]) => R.push([st + s, base, l, 3])); TE.forEach(([s, l]) => R.push([st + s, base, l, 3])); }
+  NAI.forEach(([s, l]) => R.push(['し' + s, 'する', l, 3], ['こ' + s, 'くる', l, 3], ['来' + s, '来る', l, 3]));
+  R.push(['される', 'する', 'bị / được (bị động)', 3], ['させる', 'する', 'bắt / cho làm', 3], ['できる', 'する', 'có thể làm', 3], ['できます', 'する', 'có thể làm (lịch sự)', 3], ['できません', 'する', 'không thể làm', 3], ['しよう', 'する', '… nào', 3], ['すれば', 'する', 'nếu làm', 3], ['こられる', 'くる', 'có thể đến', 3], ['こよう', 'くる', 'đến nào', 3], ['くれば', 'くる', 'nếu đến', 3]);
+  ADJ.forEach(([s, l]) => R.push([s, 'い', l, 'a']));
+  return DRULES = R;
+}
+const posOk = (x, p) => p === 1 ? /nhóm 1/.test(x.loai) : p === 2 ? /nhóm 2/.test(x.loai) : p === 3 ? /nhóm 3|する/.test(x.loai) || x.w === 'する' || x.w === '来る' : /tính từ い/.test(x.loai) || /い$/.test(x.w);
+function deinf(s){ // các dạng gốc có thể có: [{f, labels, p}]
+  const out = [], seen = new Set(), R = dRules();
+  const go = (w, labels, depth) => { if (depth > 2) return; for (const [suf, rep, lab, p] of R) { if (!w.endsWith(suf)) continue; const stem = w.slice(0, w.length - suf.length); if (!stem && p !== 3) continue; const f = stem + rep, k = f + '|' + p; if (seen.has(k)) continue; seen.add(k); const L = labels.concat(lab); out.push({f, labels:L, p}); go(f, L, depth + 1); } };
+  go(s, [], 0); return out;
+}
+let WMAP = null, RMAP = null;
+const lvRank = x => { const i = LV_VX.indexOf(x.lv); return i < 0 ? 99 : i; };
+function dictMaps(){
+  if (WMAP) return; WMAP = new Map(); RMAP = new Map();
+  const add = (m, k, x) => { if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(x); };
+  for (const x of V) { for (const w of x.w.split(/[;；、／/]/)) add(WMAP, w.replace(/[～〜（）()]/g, '').trim(), x); for (const r of x.r.split(/[;；、／/]/)) add(RMAP, k2h(r.replace(/[～〜（）()]/g, '').trim()), x); }
+  for (const m of [WMAP, RMAP]) for (const a of m.values()) a.sort((p, q) => lvRank(p) - lvRank(q));
+}
+const isKana = s => /^[ぁ-ゖァ-ヺー]+$/.test(s);
+function lookTok(s){ // ứng viên tốt nhất cho đoạn s: {x, base, labels, cost, part}
+  let best = null; const put = c => { if (!best || c.cost < best.cost) best = c; };
+  const kj = hasKanji(s), len = [...s].length;
+  if (PART[s]) put({part:PART[s], cost:len >= 2 ? 0.85 : 1.0});
+  const ex = WMAP.get(s); if (ex) put({x:ex[0], cost:kj ? 0.7 : len >= 3 ? 0.95 : len === 2 ? 1.25 : 2.0});
+  if (!kj && isKana(s)) { const r = RMAP.get(k2h(s)); if (r) put({x:r[0], cost:len >= 3 ? 1.1 : len === 2 ? 1.5 : 2.3}); }
+  if (len >= 2 && /[ぁ-ゖ]$/.test(s)) for (const d of deinf(s)) {
+    if (d.f === '行う' && s[1] === 'っ') continue; // 行って / 行った = đi (行く), hiếm khi là 行う
+    const a = (WMAP.get(d.f) || []).filter(x => posOk(x, d.p)); if (a.length) { put({x:a[0], base:d.f, labels:d.labels.slice().reverse(), cost:hasKanji(d.f) ? 0.75 : 1.05}); continue; }
+    if (!hasKanji(d.f)) { const b = (RMAP.get(k2h(d.f)) || []).filter(x => posOk(x, d.p)); if (b.length) put({x:b[0], base:d.f, labels:d.labels.slice().reverse(), cost:1.2}); }
+  }
+  return best;
+}
+function segment(text){ // tách câu thành từ (chọn cách tách ít "tốn" nhất)
+  dictMaps(); const a = [...text], n = a.length, best = new Array(n + 1).fill(Infinity), back = new Array(n + 1); best[0] = 0;
+  for (let i = 0; i < n; i++) {
+    if (best[i] === Infinity) continue;
+    const c = a[i];
+    if (!JP_RE.test(c)) { let j = i; while (j < n && !JP_RE.test(a[j])) j++; if (best[i] + 0.1 < best[j]) { best[j] = best[i] + 0.1; back[j] = {i, t:{s:a.slice(i, j).join(''), raw:true}}; } continue; }
+    for (let L = Math.min(14, n - i); L >= 1; L--) { const s = a.slice(i, i + L).join(''); const h = lookTok(s); if (h && best[i] + h.cost < best[i + L]) { best[i + L] = best[i] + h.cost; back[i + L] = {i, t:Object.assign({s}, h)}; } }
+    if (/[ァ-ヺー]/.test(c)) { let j = i; while (j < n && /[ァ-ヺー]/.test(a[j])) j++; if (best[i] + 2.2 < best[j]) { best[j] = best[i] + 2.2; back[j] = {i, t:{s:a.slice(i, j).join(''), unk:true, kata:true}}; } }
+    const kk = KMAP.get(c); const uc = kk ? 1.9 : 2.6;
+    if (best[i] + uc < best[i + 1]) { best[i + 1] = best[i] + uc; back[i + 1] = {i, t:kk ? {s:c, k:kk} : {s:c, unk:true}}; }
+  }
+  const out = []; for (let j = n; j > 0; j = back[j].i) out.unshift(back[j].t);
+  const m = []; for (const t of out) { const p = m[m.length - 1]; if (t.unk && !t.kata && p && p.unk && !p.kata) p.s += t.s; else m.push(t); } // gộp chữ lạ liền nhau
+  return m;
+}
+const surfRead = (t) => { // cách đọc của đúng chữ trong câu
+  const x = t.x; if (!x) return ''; const r = k2h(x.r.split(/[;；、／/]/)[0].trim()), w = (t.base || x.w.split(/[;；、／/]/)[0]).trim();
+  if (!t.base) return hasKanji(t.s) ? r : ''; let p = 0; while (p < w.length && p < t.s.length && w[p] === t.s[p]) p++;
+  const tail = w.length - p; return r.slice(0, r.length - tail) + t.s.slice(p);
+};
+/* ---- câu giống trong app (nghĩa do người viết, không dịch máy) ---- */
+let CORP = null;
+function corpus(){
+  if (CORP) return CORP; CORP = []; const add = (jp, kana, vi, src, id) => { if (jp && vi) CORP.push({jp:String(jp).replace(/[【】]/g, ''), kana:kana || '', vi, src, id}); };
+  PH.forEach(x => add(x.jp, x.kana, x.vi, 'Kaiwa · ' + x.title, x.id));
+  (RAW.tudo || []).forEach(x => { add(x.q, x.qk, x.qv, 'Hỏi đáp'); add(x.a, x.ak, x.av, 'Hỏi đáp'); add(x.them, x.themk, x.themv, 'Hỏi đáp'); });
+  G.forEach(g => (g.vd || []).forEach(e => add(e[0], e[1], e[2], 'Ngữ pháp ' + g.mau, g.id)));
+  DH.forEach(d => (d.cv || []).forEach(e => add(e[0], e[1], e[2], 'Đọc hiểu')));
+  Object.values(RAW.nghe || {}).forEach(a => a.forEach(it => (it.lines || []).forEach(l => add(l[2], '', l[3], 'Nghe hiểu'))));
+  V.forEach(x => add(x.vd, x.vdk, x.vdv, 'Ví dụ của ' + x.w, x.id));
+  return CORP;
+}
+const jkey = s => String(s || '').normalize('NFKC').replace(/[\s、。，．,.!?！？「」『』（）()…・〜~【】]/g, '');
+let JIDX = null;
+function bigr(s){ const a = new Set(); for (let i = 0; i < s.length - 1; i++) a.add(s.substr(i, 2)); if (s.length === 1) a.add(s); return a; }
+function similar(jp, top){
+  const C = corpus();
+  if (!JIDX) { JIDX = new Map(); C.forEach((c, i) => { c.bg = bigr(jkey(c.jp)); for (const b of c.bg) { let l = JIDX.get(b); if (!l) JIDX.set(b, l = []); l.push(i); } }); }
+  const q = bigr(jkey(jp)); if (!q.size) return []; const cnt = new Map();
+  for (const b of q) { const l = JIDX.get(b); if (l && l.length < 4000) for (const i of l) cnt.set(i, (cnt.get(i) || 0) + 1); }
+  return [...cnt.entries()].map(([i, n]) => [2 * n / (q.size + C[i].bg.size), C[i]]).filter(a => a[0] >= 0.5).sort((a, b) => b[0] - a[0]).slice(0, top || 2);
+}
+let GPAT = null;
+function gramIn(sent, starts){
+  if (!GPAT) GPAT = G.map(g => { const alts = String(g.mau).replace(/[（(][^）)]*[）)]/g, '').split(/[／/]/).map(a => a.split(/[～〜~…]/).map(s => s.replace(/[A-Za-z0-9\s＋+・]/g, '')).filter(Boolean)).filter(sg => sg.join('').length >= 2 && Math.max(...sg.map(s => s.length)) >= 2); return {g, alts}; }).filter(p => p.alts.length);
+  const hits = [];
+  for (const {g, alts} of GPAT) for (const sg of alts) { let p = 0, ok = true; for (const s of sg) { let k = sent.indexOf(s, p); if (starts && sg.join('').length <= 2) while (k >= 0 && !starts.has(k)) k = sent.indexOf(s, k + 1); if (k < 0) { ok = false; break; } p = k + s.length; } if (ok) { hits.push([sg.join('').length, g]); break; } }
+  return hits.sort((a, b) => b[0] - a[0]).slice(0, 4).map(h => h[1]);
+}
+/* ---- chụp chữ (đọc chữ Nhật trong ảnh, chạy ngay trên máy) ---- */
+let OCRW = null;
+async function ocrLoad(live){
+  if (OCRW) return OCRW;
+  if (!window.Tesseract) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = ok; s.onerror = () => no(new Error('lib')); document.head.appendChild(s); });
+  OCRW = await Tesseract.createWorker('jpn', 1, {logger: m => { if (live && m.status) live.textContent = '⏳ ' + (m.status === 'recognizing text' ? 'Đang đọc chữ trong ảnh' : 'Đang chuẩn bị bộ đọc chữ (lần đầu cần mạng)') + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : ''); }});
+  return OCRW;
+}
+async function ocrImage(file, live){
+  const w = await ocrLoad(live); const img = await createImageBitmap(file); const sc = Math.min(2, 1800 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const {data} = await w.recognize(c);
+  return data.text.replace(/([^\x00-\x7f])[ \t]+(?=[^\x00-\x7f])/g, '$1').replace(/\n{2,}/g, '\n').trim();
+}
+/* ---- trang Hiểu câu Nhật ---- */
+const hcHist = () => { try { return JSON.parse(localStorage.getItem('nnmn-hc') || '[]'); } catch (e) { return []; } };
+views['hieu-cau'] = () => `<h2>Hiểu câu tiếng Nhật</h2><p class="sub">Chụp ảnh biển báo, giấy tờ, tin nhắn — hoặc dán, hoặc nói. App tách từng từ, giải nghĩa, chỉ ra mẫu ngữ pháp và câu giống đã có người dịch.</p>
+  <div class="row" style="gap:8px;margin-bottom:8px"><button class="btn pri" id="hcCam" style="flex:1">📷 Chụp / chọn ảnh</button><button class="btn" id="hcPaste" style="flex:1">📋 Dán</button><button class="btn" id="hcMic" style="flex:1">🎤 Nói</button></div>
+  <input type="file" accept="image/*" id="hcFile" hidden><div class="small muted" id="hcLive" style="min-height:1.4em"></div>
+  <textarea class="search" id="hcIn" rows="2" placeholder="…hoặc dán câu tiếng Nhật vào đây" style="resize:vertical">${esc(vstate.hcIn || '')}</textarea>
+  <div id="hcOut" style="margin-top:10px"></div><div id="hcHis"></div>`;
+function hcRender(){
+  const box = $('#hcOut'); if (!box) return; const txt = (vstate.hcIn || '').trim();
+  const his = hcHist(); $('#hcHis').innerHTML = !txt && his.length ? `<h3>Câu đã xem</h3><div class="list">${his.map((h, i) => `<button class="item" data-hh="${i}" style="border:none;border-top:1px solid var(--line);background:none;width:100%;text-align:left"><span class="jp" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(h)}</span></button>`).join('')}</div>` : '';
+  document.querySelectorAll('[data-hh]').forEach(b => b.onclick = () => { vstate.hcIn = his[+b.dataset.hh]; $('#hcIn').value = vstate.hcIn; hcRender(); });
+  if (!txt) { box.innerHTML = ''; return; }
+  if (!JP_RE.test(txt)) { box.innerHTML = `<div class="empty">Đây là tiếng Việt — <a href="#muon-noi">tìm câu tiếng Nhật để nói</a>.</div>`; vstate.mnQ = txt; return; }
+  const sents = txt.split(/(?<=[。！？!?])|\n+/).map(s => s.trim()).filter(s => JP_RE.test(s)).slice(0, 30), newIds = new Set();
+  box.innerHTML = sents.map(s => {
+    const toks = segment(s), sim = similar(s, 1)[0], starts = new Set(); let off = 0; for (const tk of toks) { starts.add(off); off += tk.s.length; } const gr = gramIn(s, starts);
+    const chips = toks.map(t => {
+      if (t.raw) return t.s.trim() ? `<span class="hc-t raw">${esc(t.s)}</span>` : '';
+      if (t.part) return `<span class="hc-t part"><b>${esc(t.s)}</b><i>${esc(t.part)}</i></span>`;
+      if (t.x) { const known = S.mk[t.x.id] && S.mk[t.x.id][0] === 1; if (!known && !S.cards[t.x.id]) newIds.add(t.x.id); const rd = surfRead(t);
+        return `<button class="hc-t ${known ? 'ok' : 'nw'}" data-open="${t.x.id}">${rd ? `<small>${esc(rd)}</small>` : ''}<b>${esc(t.s)}</b><i>${esc(t.x.vi.split(/[;；]/)[0])}</i>${t.base ? `<u>${esc(t.base)}${t.labels.length ? ' · ' + esc(t.labels.join(' · ')) : ''}</u>` : ''}</button>`; }
+      if (t.k) return `<button class="hc-t nw" data-open="${t.k.id}"><small>${esc(t.k.hv)}</small><b>${esc(t.s)}</b><i>${esc(t.k.vi.split(',')[0])}</i></button>`;
+      return `<span class="hc-t unk"><b>${esc(t.s)}</b><i>${t.kata ? 'từ ngoại lai · ' + esc(romaji(k2h(t.s))) : 'chưa có trong app'}</i></span>`;
+    }).join('');
+    return `<div class="panel" style="margin-bottom:10px"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="jp" style="flex:1;min-width:0;font-size:19px;line-height:1.5">${esc(s)}</div>${sayBtn(s)}</div>
+      <div class="hc-toks">${chips}</div>
+      ${sim ? `<div class="ex" style="margin-top:8px"><div class="small muted">📖 ${sim[0] >= 0.95 ? 'Đúng câu có trong app' : sim[0] >= 0.75 ? 'Câu gần giống trong app (' + Math.round(sim[0] * 100) + '%)' : 'Câu tương tự để tham khảo'} · ${esc(sim[1].src)}</div><div class="jp">${esc(sim[1].jp)}</div><div>${esc(sim[1].vi)}</div></div>` : ''}
+      ${gr.length ? `<div class="small" style="margin-top:8px">文 Mẫu ngữ pháp: ${gr.map(g => `<button class="chip" data-gp="${g.id}" style="margin:2px 0"><b class="jp">${esc(g.mau)}</b> ${esc(g.nghia)}</button>`).join(' · ')}</div>` : ''}</div>`;
+  }).join('') + (newIds.size ? `<button class="btn pri wide" id="hcLearn">📚 Học ngay ${newIds.size} từ mới trong đoạn này</button>` : '');
+  bindOpen(); const L = $('#hcLearn'); if (L) L.onclick = () => startSession([...newIds], 'Từ mới trong câu', true);
+  document.querySelectorAll('[data-gp]').forEach(a => a.onclick = () => gpOpen(a.dataset.gp));
+}
+let HC_T = 0;
+function hcSet(t, keep){ t = (t || '').trim(); if (!t) return; vstate.hcIn = t; saveUi(); const i = $('#hcIn'); if (i) i.value = t; hcRender(); if (!keep) { const h = hcHist().filter(x => x !== t); h.unshift(t); localStorage.setItem('nnmn-hc', JSON.stringify(h.slice(0, 15))); } }
+views['hieu-cau'].after = () => {
+  const live = $('#hcLive'), inp = $('#hcIn');
+  inp.oninput = () => { clearTimeout(HC_T); HC_T = setTimeout(() => hcSet(inp.value), 400); };
+  $('#hcPaste').onclick = async () => { try { const t = await navigator.clipboard.readText(); if (t.trim()) { hcSet(t); live.textContent = '📋 Đã dán'; } else live.textContent = 'Chưa có chữ nào được sao chép. Vào tin nhắn / web → giữ ngón tay lên chữ → Sao chép, rồi quay lại bấm 📋.'; } catch (e) { live.textContent = 'Máy chưa cho đọc bộ nhớ dán — giữ ngón tay vào ô bên dưới → Dán.'; inp.focus(); } };
+  $('#hcMic').onclick = () => micToggle($('#hcMic'), live, t => hcSet(t), '');
+  $('#hcCam').onclick = () => $('#hcFile').click();
+  $('#hcFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; live.textContent = '⏳ Đang đọc chữ trong ảnh…';
+    try { const t = await ocrImage(f, live); if (JP_RE.test(t)) { hcSet(t); live.textContent = '✅ Đã đọc chữ trong ảnh — chữ mờ có thể sai, sửa trong ô nếu cần.'; } else live.textContent = 'Không thấy chữ Nhật trong ảnh. Chụp gần hơn, đủ sáng, chữ nằm ngang.'; }
+    catch (er) { live.textContent = navigator.onLine ? 'Chưa đọc được ảnh — thử ảnh khác.' : '📴 Lần đầu dùng chụp chữ cần có mạng để tải bộ đọc chữ (khoảng 5 MB). Vào Cài đặt → Tải hết 1 lần.'; } };
+  if (vstate.hcIn && !hcHist().includes(vstate.hcIn.trim())) hcSet(vstate.hcIn); else setTimeout(hcRender, 0);
+};
+/* ---- trang Muốn nói gì ---- */
+const viTok = s => String(s || '').toLowerCase().replace(/[.,!?;:"'“”‘’()\[\]…~～/\-–—]/g, ' ').split(/\s+/).filter(Boolean);
+let VIDX = null;
+function viIndex(){
+  if (VIDX) return VIDX; const C = corpus(), df = new Map(), dfn = new Map();
+  C.forEach(c => { c.vt = viTok(c.vi); c.vn = c.vt.map(norm); for (const t of new Set(c.vt)) df.set(t, (df.get(t) || 0) + 1); for (const t of new Set(c.vn)) dfn.set(t, (dfn.get(t) || 0) + 1); });
+  const N = C.length, idf = (m, t) => Math.log((N + 1) / ((m.get(t) || 0) + 1));
+  const VS = new Map(); for (const x of V) for (const s of x.vi.split(/[;；,，]/)) { const k = s.replace(/\(.*?\)/g, '').trim().toLowerCase(); if (k && k.split(' ').length <= 4) { if (!VS.has(k)) VS.set(k, []); VS.get(k).push(x); } }
+  for (const a of VS.values()) a.sort((p, q) => lvRank(p) - lvRank(q));
+  return VIDX = {C, idf: t => idf(df, t), idfn: t => idf(dfn, t), VS};
+}
+const VI_STOP = new Set('bị được xin cho muốn về ở đi có là làm của nam hỏi tôi bạn mình với và thì mà này đó gì nào không đâu hãy rồi sẽ đã đang ra vào lên xuống lại nữa cũng rất quá một những các anh chị em ông bà nhé ạ à ơi giúp'.split(' '));
+function viFind(q){
+  const I = viIndex(), qt = viTok(q), qn = qt.map(norm); if (!qt.length) return {sent:[], words:[]};
+  const qbg = []; for (let i = 0; i < qt.length - 1; i++) qbg.push(qt[i] + ' ' + qt[i + 1]);
+  const res = [];
+  for (const c of I.C) {
+    let s = 0; const st = new Set(c.vt), sn = new Set(c.vn);
+    for (let i = 0; i < qt.length; i++) { if (st.has(qt[i])) s += I.idf(qt[i]); else if (sn.has(qn[i])) s += 0.5 * I.idfn(qn[i]); }
+    if (s <= 0) continue; const vs = ' ' + c.vt.join(' ') + ' '; for (const b of qbg) if (vs.includes(' ' + b + ' ')) s += 2.2;
+    s = s / Math.sqrt(Math.max(4, c.vt.length)) * (c.src.startsWith('Kaiwa') || c.src === 'Hỏi đáp' ? 1.25 : 1); res.push([s, c]);
+  }
+  res.sort((a, b) => b[0] - a[0]); const seen = new Set(), sent = [];
+  for (const [s, c] of res) { const k = jkey(c.jp); if (seen.has(k)) continue; seen.add(k); sent.push(c); if (sent.length >= 8) break; }
+  const words = [], used = new Set(); // từ khoá: cụm dài nhất trước
+  for (let L = Math.min(4, qt.length); L >= 1; L--) for (let i = 0; i + L <= qt.length; i++) { if ([...Array(L).keys()].some(j => used.has(i + j))) continue; const ph = qt.slice(i, i + L).join(' '); if (L === 1 && (I.idf(ph) < 3 || VI_STOP.has(ph))) continue; const a = I.VS.get(ph); if (a) { words.push([i, a[0]]); for (let j = 0; j < L; j++) used.add(i + j); } }
+  return {sent, words:words.sort((a, b) => a[0] - b[0]).map(w => w[1]).slice(0, 8)};
+}
+function viMic(btn, live, put){
+  if (SR && navigator.onLine) { stopRecog(); const r = new SR(); r.lang = 'vi-VN'; r.interimResults = true; r.maxAlternatives = 1; btn.classList.add('on'); live.textContent = '🎙️ Đang nghe… nói tiếng Việt';
+    r.onresult = e => { const s = [...e.results].map(x => x[0].transcript).join(''); live.textContent = '🎙️ ' + s; if (e.results[e.results.length - 1].isFinal) put(s); };
+    r.onerror = () => { live.textContent = 'Không nghe rõ — bấm 🎤 nói lại.'; }; r.onend = () => btn.classList.remove('on'); try { r.start(); } catch (e) {} return; }
+  whToggle(btn, live, put, '');
+}
+views['muon-noi'] = () => `<h2>Muốn nói gì?</h2><p class="sub">Bấm 🎤 rồi nói bằng tiếng Việt điều bạn muốn nói. App tìm câu tiếng Nhật người Nhật hay dùng — nghe, rồi nói thử để app chấm.</p>
+  <button class="btn pri wide" id="mnMic" data-lang="vietnamese" style="font-size:18px;padding:16px">🎤 Nói tiếng Việt</button>
+  <div class="small muted" id="mnLive" style="min-height:1.4em;margin-top:6px"></div>
+  <input class="search" id="mnQ" type="search" placeholder="…hoặc gõ: tôi muốn trả nhà" value="${esc(vstate.mnQ || '')}" autocomplete="off"><div id="mnOut" style="margin-top:10px"></div>`;
+function mnRender(){
+  const box = $('#mnOut'); if (!box) return; const q = (vstate.mnQ || '').trim();
+  if (!q) { box.innerHTML = `<div class="empty">Ví dụ: “cho tôi hỏi nhà ga ở đâu”, “tôi bị đau bụng”, “tôi muốn gửi hàng”, “hôm nay tôi xin nghỉ”.</div>`; return; }
+  if (JP_RE.test(q)) { box.innerHTML = `<div class="empty">Đây là tiếng Nhật — <a href="#hieu-cau">xem nghĩa từng từ</a>.</div>`; vstate.hcIn = q; return; }
+  const {sent, words} = viFind(q);
+  box.innerHTML = (words.length ? `<h3>Từ khoá</h3><div class="hc-toks">${words.map(x => `<button class="hc-t nw" data-open="${x.id}">${x.r !== x.w ? `<small>${esc(x.r)}</small>` : ''}<b>${esc(x.w)}</b><i>${esc(x.vi.split(/[;；]/)[0])}</i></button>`).join('')}</div>` : '')
+    + (sent.length ? `<h3>Câu nên nói</h3><div class="list">${sent.map((c, i) => `<div class="phrase"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><div class="jp" style="font-size:18px">${esc(c.jp)}</div>${c.kana && c.kana !== c.jp ? `<div class="kana jp muted">${esc(c.kana)}</div>` : ''}<div class="vi">${esc(c.vi)}</div><div class="small muted">${esc(c.src)}</div><div class="small" id="mnS${i}"></div></div>${sayBtn(c.jp)}<button class="say" data-try="${i}" aria-label="Nói thử">🎤</button></div></div>`).join('')}</div>` : '<div class="empty">Chưa thấy câu hợp. Nói ngắn hơn, ví dụ “trả nhà”, “đau bụng”.</div>');
+  bindOpen();
+  box.querySelectorAll('[data-try]').forEach(b => b.onclick = () => { const c = sent[+b.dataset.try], out = $('#mnS' + b.dataset.try);
+    micToggle(b, out, heard => { const r = spScore({jp:c.jp, kana:c.kana || toKanaGuess(c.jp)}, heard), p = r.score; out.innerHTML = `${p >= 80 ? '🎯' : p >= 55 ? '👍' : '🔁'} Giống <b>${p}%</b> — bạn nói: <span class="jp">${esc(heard)}</span>`; sfx(p >= 55 ? 'ok' : 'no'); }, c.jp); });
+}
+views['muon-noi'].after = () => {
+  const inp = $('#mnQ'), live = $('#mnLive'); let T = 0;
+  const put = t => { t = (t || '').trim(); if (!t) return; vstate.mnQ = t; saveUi(); inp.value = t; live.textContent = '🔎 ' + t; mnRender(); };
+  inp.oninput = () => { clearTimeout(T); T = setTimeout(() => put(inp.value), 300); };
+  $('#mnMic').onclick = () => viMic($('#mnMic'), live, put);
+  if (vstate.mnQ) { $('#mnOut').innerHTML = '<div class="empty">⏳ Đang tìm…</div>'; setTimeout(mnRender, 30); } else mnRender();
+};
+
 /* ---- Cài đặt ---- */
 let resetArmed = false;
 views['cai-dat'] = () => { const s = ST(); return `<h2>Cài đặt</h2>${offPanel()}
@@ -1032,6 +1258,7 @@ views['cai-dat'].after = () => {
   document.querySelectorAll('[data-off]').forEach(b => b.onclick = () => offGet(b.dataset.off, b).then(offCheck)); offCheck().catch(() => {});
   const oa = $('#offAll'); if (oa) oa.onclick = async () => { oa.disabled = true; const st = $('#offSt');
     try { st.textContent = '⏬ Đang tải bộ nghe AI…'; WH_LIVE = st; await whLoad(st); } catch (e) { st.textContent = 'Bộ nghe AI chưa tải được (mạng yếu) — tải phần giọng trước.'; }
+    try { st.textContent = '⏬ Đang tải bộ đọc chữ trong ảnh…'; await ocrLoad(st); } catch (e) {}
     for (const k of ['kaiwa', 'n54', 'doi', 'thi']) { const b = document.querySelector(`[data-off="${k}"]`); if (b && document.body.contains(b)) await offGet(k, b); }
     oa.textContent = '✅ Đã tải xong — mất mạng vẫn học đủ'; offCheck().catch(() => {}); };
   const s = ST(), num = (id, k, max) => { $(id).onchange = e => { s[k] = Math.max(0, Math.min(max, parseInt(e.target.value, 10) || 0)); save(); }; };
@@ -2631,6 +2858,12 @@ views['hoc'] = () => {
   <div class="stat" style="margin-bottom:14px"><div><b>${streak}</b><span>ngày liên tiếp</span></div><div><b>${known.toLocaleString('vi-VN')}</b><span>thẻ đã thuộc</span></div><div><b>${todayN}</b><span>thẻ cần ôn hôm nay</span></div></div>
   ${installCard()}${(() => { const l = lastPlace(); return l ? `<a class="panel" href="#${l.r}" style="display:flex;align-items:center;gap:10px;margin-bottom:12px;text-decoration:none"><span style="font-size:22px">▶</span><span style="flex:1;min-width:0"><b>Tiếp tục chỗ đang học</b><span class="small muted" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.t)}</span></span></a>` : ''; })()}
   ${smartHome()}
+  <h3>Trợ lý thông minh</h3>
+  <div class="mods">
+    ${mod('#hieu-cau', '📷', 'Hiểu câu Nhật', 'Chụp ảnh · dán · nói → nghĩa từng từ')}
+    ${mod('#muon-noi', '🗣️', 'Muốn nói gì?', 'Nói tiếng Việt → câu tiếng Nhật')}
+    ${mod('#tra-cuu', '🔍', 'Tra cứu', 'Nhật ⇄ Việt · nói để tra')}
+  </div>
   <h3>Nền tảng</h3>
   <div class="mods">
     ${mod('#lo-trinh', '道', 'Lộ trình 50 bài', 'Học theo thứ tự · N5 → N4', ltDoneN() ? ltDoneN() + '/50 bài' : '')}
@@ -3633,6 +3866,8 @@ function quizEnd(Q){
 }
 
 /* ================= Khởi động ================= */
+(() => { try { const u = new URLSearchParams(location.search), tx = [u.get('text'), u.get('title'), u.get('url')].filter(Boolean).join('\n').trim(); if (!tx) return; // chia sẻ chữ từ app khác vào đây
+  if (JP_RE.test(tx)) vstate.hcIn = tx; else vstate.mnQ = tx; saveUi(); history.replaceState(null, '', location.pathname + (JP_RE.test(tx) ? '#hieu-cau' : '#muon-noi')); } catch (e) {} })();
 route();
 initSync();
 /* ===== Hoa anh đào: cành vẽ SVG + cánh hoa rơi (tắt được trong Cài đặt; tôn trọng giảm chuyển động) ===== */
