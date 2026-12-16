@@ -3441,6 +3441,33 @@ function gpOpen(id){
   <div class="row" style="margin-top:12px"><button class="btn pri" id="gpOk">${gpKnown(g) ? '✓ Đã hiểu (bấm lại = chưa)' : '✓ Đã hiểu'}</button><button class="btn" id="gpOne">✏️ Luyện mẫu này</button><button class="btn ghost" data-close>Đóng</button></div>`);
   $('#gpOk').onclick = () => { markOnly(g.id, !gpKnown(g)); save([g.id]); closeSheet(); route(); };
   $('#gpOne').onclick = () => { closeSheet(); startGp([g], g.mau); };
+  gpSmart(g);
+}
+/* Ngữ pháp thông minh (16/12): mẫu dễ nhầm + nói đặt câu với mẫu (AI chấm trong bản Claude, offline kiểm có dùng mẫu) */
+const gpTok = s2 => new Set(s2.toLowerCase().replace(/[(),.;:!?\/~～「」…"]/g, ' ').split(/\s+/).filter(w => w.length > 1 && !['là','của','và','có','thì','mà','được','một','những','các','cho','khi','đã','sẽ','với','này','đó','ai','gì'].includes(w)));
+function gpNear(g){
+  const a = gpTok(g.nghia), LI = ['N5','N4','N3','N2','N1'], li = LI.indexOf(g.lv);
+  return G.filter(y => y !== g && Math.abs(LI.indexOf(y.lv) - li) <= 1).map(y => { const b = gpTok(y.nghia); let n = 0; a.forEach(w => b.has(w) && n++); const jm = s2 => s2.replace(/[（(].*?[）)]/g, '').replace(/[^\u3040-\u30ff\u4e00-\u9fff]/g, ''), m1 = jm(g.mau), m2 = jm(y.mau); let sh = 0; for (let i = 0; i + 2 <= m1.length; i++) if (m2.includes(m1.slice(i, i + 2))) { sh = 1; break; } return [y, 2 * n / (a.size + b.size) + sh * 0.3]; }).filter(x => x[1] >= 0.4).sort((x, y) => y[1] - x[1]).slice(0, 4).map(x => x[0]);
+}
+const gpKeys = g => [...new Set(g.vd.map(e => gGap(e[0])).concat(g.mau.split(/[～〜（）()／/・、\s]+/)).map(s2 => s2.replace(/[。、]/g, '')).filter(s2 => s2 && s2.length >= 1))];
+function gpSmart(g){
+  const host = $('#gpOk') && $('#gpOk').closest('.row'); if (!host) return;
+  const near = gpNear(g);
+  host.insertAdjacentHTML('beforebegin', `${near.length ? `<h3>Dễ nhầm với</h3><div class="chips">${near.map(y => `<button class="chip" data-gnear="${y.id}"><span class="jp">${esc(y.mau)}</span> <span class="small">${esc(y.nghia)} · ${y.lv}</span></button>`).join('')}</div>` : ''}
+  <h3>Tự đặt câu</h3><p class="small muted">Bấm 🎤 nói một câu tiếng Nhật có dùng mẫu này${AI ? ' — Claude chấm và sửa cho bạn' : ''}.</p><button class="btn" id="gpSay">🎤 Nói câu của bạn</button><div id="gpSayL" class="small muted" style="margin-top:6px"></div><div id="gpSayR"></div>`);
+  document.querySelectorAll('[data-gnear]').forEach(b => b.onclick = () => gpOpen(b.dataset.gnear));
+  $('#gpSay').onclick = () => micToggle($('#gpSay'), $('#gpSayL'), async heard => {
+    heard = (heard || '').trim(); if (!heard) return; const out = $('#gpSayR');
+    const used = gpKeys(g).some(k => heard.includes(k) || (k.length >= 2 && toKanaGuess(heard).includes(toKanaGuess(k))));
+    out.innerHTML = `<div class="panel" style="margin-top:6px"><div class="jp" style="font-size:18px">${esc(heard)}</div><div class="small">${used ? '✓ Có dùng mẫu ' + esc(g.mau) : '✗ Chưa thấy mẫu ' + esc(g.mau) + ' trong câu — nói lại thử nhé'}</div>${AI ? '<div class="small muted" id="gpAi">Claude đang chấm…</div>' : ''}</div>`;
+    if (!AI) return;
+    try {
+      const res = await AI(`Người Việt học tiếng Nhật (nói qua mic, có thể nhận sai chữ đồng âm) vừa đặt câu để luyện mẫu ngữ pháp ${g.mau} (${g.nghia}, ${g.lv}): "${heard}". Chấm ngắn gọn. Chỉ trả về JSON: {"dung":true/false (đúng ngữ pháp và dùng đúng mẫu),"sua":"câu tiếng Nhật tự nhiên đúng mẫu, giữ ý họ","kana":"hiragana","vi":"nghĩa tiếng Việt tự nhiên","nhan_xet":"1–2 câu tiếng Việt: đúng/sai chỗ nào, vì sao"}`, {cache:false});
+      const r = tcJson(res.text), box = $('#gpAi'); if (!box) return;
+      box.outerHTML = r ? `<div style="margin-top:6px">${r.dung ? '🎯 <b>Đúng!</b>' : '✏️ <b>Nên nói:</b>'} <span class="jp">${esc(r.sua || '')}</span> ${sayBtn(r.sua || '')}<div class="small jp muted">${esc(r.kana || '')}</div><div class="small">${esc(r.vi || '')}</div><div class="small">${esc(r.nhan_xet || '')}</div></div>` : '<div class="small muted">Claude chưa chấm được — nói lại nhé.</div>';
+      out.querySelectorAll('[data-say]').forEach(b => b.onclick = () => say(b.dataset.say));
+    } catch (e) { const box = $('#gpAi'); if (box) box.textContent = 'Chưa kết nối được Claude.'; }
+  }, '');
 }
 function startGp(points, title){
   const qs = gpQs(points, 10);
