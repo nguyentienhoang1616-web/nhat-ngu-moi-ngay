@@ -1795,7 +1795,7 @@ function gmDefend(){
   $('#sCount').textContent = 'Thủ thành';
   $('#sBody').innerHTML = `<div class="gmhud"><span id="gdH"></span><span id="gdS">0 điểm</span><span id="gdW">Đợt 1</span></div>
     <div class="gmfield" id="gdF"><div class="gmcastle">🏯</div></div>
-    <input id="gdI" class="gminput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Gõ romaji cách đọc… (vd: gakkou)">
+    <div class="row" style="gap:8px"><button class="btn pri" id="gdM" style="flex:0 0 auto">🎤 Nói</button><input id="gdI" class="gminput" style="flex:1;min-width:0" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Bấm 🎤 nói cách đọc — hoặc gõ romaji"></div><div class="small muted" id="gdL" style="min-height:1.2em;text-align:center"></div>
     <p class="small muted" style="text-align:center">Gõ đúng cách đọc là chữ nổ. Chữ chạm lâu đài thì mất 1 mạng.</p>`;
   gmHintBtn('Hiện romaji 3 giây (−50)', () => { G2.score = Math.max(0, G2.score - 50); hud(); F.classList.add('showro'); setTimeout(() => F.classList.remove('showro'), 3000); I.focus(); });
   const F = $('#gdF'), I = $('#gdI'); setTimeout(() => I.focus(), 100);
@@ -1808,6 +1808,7 @@ function gmDefend(){
       if (f.p >= 88) { f.el.remove(); G2.foes.splice(G2.foes.indexOf(f), 1); G2.hp--; gmMiss(f.x.id); F.classList.add('hit'); setTimeout(() => F.classList.remove('hit'), 300); hud(); if (G2.hp <= 0) return gmEnd(G2.score, 'defend', 'Lâu đài thất thủ', `Hạ ${G2.n} chữ · tới đợt ${G2.wave}`, gmDefend); } }
     requestAnimationFrame(step); };
   requestAnimationFrame(step);
+  $('#gdM').onclick = () => micToggle($('#gdM'), $('#gdL'), txt => { const k = spNorm(toKanaGuess(txt || '')); if (!k) return; const f = G2.foes.find(f => spNorm(f.x.r) === k || k.includes(spNorm(f.x.r))); if (f) { I.value = f.ro; I.oninput(); } else $('#gdL').textContent = 'Nghe được: ' + txt + ' — chưa trúng chữ nào'; }, '');
   I.oninput = () => { const v = I.value.trim().toLowerCase().replace(/[\s']/g, ''); const f = G2.foes.find(f => f.ro === v || f.x.r === v || k2h(f.x.r) === v);
     if (!f) return; f.el.classList.add('boom'); sfx('boom'); setTimeout(() => f.el.remove(), 300); G2.foes.splice(G2.foes.indexOf(f), 1); G2.n++; G2.score += Math.round(50 + (88 - f.p) * 2 + G2.wave * 10); I.value = ''; gmXp(6); if (ST().autoplay) say(f.x.r);
     if (G2.n % 8 === 0) G2.wave++; hud(); };
@@ -3567,8 +3568,9 @@ function startGo(ids, title){
     const x = Q.qs[Q.i];
     body.innerHTML = `<div class="card" style="flex:0 0 auto;min-height:200px;cursor:default"><span class="lv">${x.lv}</span><div class="big ${sizeCls(x.w)}">${esc(x.w)}</div><div class="hint">Đọc là gì? Gõ hiragana hoặc romaji</div><div id="goRes" style="width:100%"></div></div>
       <form id="goF" style="margin-top:12px"><input class="goin" id="goIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="vd: たべる hoặc taberu"></form>`;
-    foot.innerHTML = '<button class="btn pri wide" id="goChk">Kiểm tra</button>';
-    const inp = $('#goIn'); setTimeout(() => inp.focus(), 50);
+    foot.innerHTML = '<div class="row" style="gap:8px"><button class="btn pri" id="goMic" style="flex:1">🎤 Nói cách đọc</button><button class="btn" id="goChk" style="flex:1">Kiểm tra</button></div>';
+    const inp = $('#goIn'); if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => inp.focus(), 50);
+    $('#goMic').onclick = () => { if (done) { check(); return; } micToggle($('#goMic'), $('#goRes'), txt => { const k = toKanaGuess(txt || ''); if (!k.trim()) return; inp.value = spNorm(k) === spNorm(x.r) || k.includes(x.r) ? x.r : k; check(); }, x.r); };
     let done = false;
     const check = () => {
       if (done) { Q.i++; show(); return; }
