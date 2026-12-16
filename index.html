@@ -635,12 +635,22 @@ function romaji(input){
 const hasKanji = s => /[一-鿿々]/.test(s);
 const hvOf = w => [...w].filter(ch => KMAP.has(ch)).map(ch => (KMAP.get(ch).hv || '').split('/')[0].trim()).filter(Boolean).join(' ');
 const onKata = s => h2k(s);
+let VDX = null, VDX_P = null; // 5 câu ví dụ mỗi từ + từ ghép thêm cho kanji (vd.json, tải ngầm, lưu để học không mạng)
+function vdLoad(){ if (VDX || VDX_P || !/^https?:/.test(location.protocol)) return VDX_P; VDX_P = fetch('vd.json').then(r => r.ok ? r.json() : null).then(j => { if (j) VDX = j; else VDX_P = null; }).catch(() => { VDX_P = null; }); return VDX_P; }
+const vEx = x => (x.vd ? [[x.vd, x.vdk, x.vdv]] : []).concat((VDX && VDX[x.id]) || []).slice(0, 5);
+const exHtml = a => a.map((e, i) => `<div class="row" style="flex-wrap:nowrap;gap:6px;margin:5px 0;align-items:flex-start"><div style="flex:1;min-width:0"><div class="jp">${i + 1}. ${esc(e[0])}</div>${e[1] && e[1] !== e[0] ? `<div class="small jp muted">${esc(e[1])}</div>` : ''}<div class="small">${esc(e[2])}</div></div>${sayBtn(e[0])}</div>`).join('');
+const kTu = x => { const a = (x.tu || []).slice(0, 5), seen = new Set(a.map(t2 => t2.split('|')[0]));
+  for (const v of (K2V.get(x.k) || []).slice().sort((p, q) => (LV_VX.indexOf(p.lv) + 99) % 99 - (LV_VX.indexOf(q.lv) + 99) % 99 || p.w.length - q.w.length)) { if (a.length >= 5) break; if (!seen.has(v.w)) { seen.add(v.w); a.push(v.w + '|' + v.r + '|' + String(v.vi).split(/[;；]/)[0].trim()); } }
+  for (const t2 of ((VDX && VDX[x.id]) || [])) { if (a.length >= 5) break; const w = t2.split('|')[0]; if (!seen.has(w)) { seen.add(w); a.push(t2); } }
+  return a; };
+setTimeout(vdLoad, 1200);
+
 const kKuns = x => [...new Set(String(x.kun || '').split(/[、,]/).map(s => s.trim()).filter(s => s && !s.startsWith('-') && !s.endsWith('-')))];
 const kSay = x => { const on = String(x.on || '').split(/[、,]/)[0].trim(), kun = (kKuns(x)[0] || '').replace(/\./g, ''); return [kun, on].filter(Boolean).join('、') || x.k; }; // đọc chính chữ đó (Kun、On), không đọc từ ghép
 const kKunShow = x => { const a = kKuns(x).slice(0, 4).map(s => s.includes('.') ? s.replace(/\.(.*)$/, '($1)') : s); return a.join('、') || '—'; };
 const kBack = (x, sayB) => `<div class="flsmall" style="opacity:.75">Nghĩa gốc của chữ ${esc(x.k)}</div><div class="flmean">${esc(x.vi)}</div><div class="flsmall">Hán Việt: <b>${esc(x.hv)}</b></div>
   <div class="flsmall jp" style="margin-top:4px">Âm Kun (đọc khi đứng một mình): <b>${esc(kKunShow(x))}</b></div><div class="flsmall jp">Âm On (đọc trong từ ghép): <b>${esc(onKata(x.on)) || '—'}</b></div>
-  ${x.nho ? `<div class="flnote">💡 ${esc(x.nho)}</div>` : ''}${(x.tu || []).length ? `<div class="flnote"><div class="flsmall" style="opacity:.75;margin-bottom:2px">Ví dụ từ ghép — ghép rồi nghĩa và cách đọc có thể khác</div>${x.tu.map(t2 => { const [w, r, m] = t2.split('|'); return `<div class="row" style="flex-wrap:nowrap;gap:6px;margin:3px 0"><div style="flex:1;min-width:0"><span class="jp" style="font-size:17px">${esc(w)}</span> <span class="flsmall jp">${esc(r)}</span> — ${esc(m)}</div>${sayB ? sayBtn(r) : ''}</div>`; }).join('')}</div>` : ''}`;
+  ${x.nho ? `<div class="flnote">💡 ${esc(x.nho)}</div>` : ''}${kTu(x).length ? `<div class="flnote"><div class="flsmall" style="opacity:.75;margin-bottom:2px">Ví dụ từ ghép — ghép rồi nghĩa và cách đọc có thể khác</div>${kTu(x).map(t2 => { const [w, r, m] = t2.split('|'); return `<div class="row" style="flex-wrap:nowrap;gap:6px;margin:3px 0"><div style="flex:1;min-width:0"><span class="jp" style="font-size:17px">${esc(w)}</span> <span class="flsmall jp">${esc(r)}</span> — ${esc(m)}</div>${sayB ? sayBtn(r) : ''}</div>`; }).join('')}</div>` : ''}`;
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 
 /* ================= Lưu tiến độ ================= */
@@ -1286,7 +1296,7 @@ function detailHtml(id){
   if (d === 'v') { const hv = hvOf(x.w); return `<div class="row" style="justify-content:space-between"><span class="tag">${x.lv} · ${esc(x.loai || '')}</span><button class="iconbtn" data-close>✕</button></div>
     <div style="text-align:center;margin:10px 0"><div class="big ${sizeCls(x.w)}">${esc(x.w)}</div>${x.r !== x.w ? `<div class="reading">${esc(x.r)}</div>` : ''}${ST().romaji ? `<div class="romaji">${esc(romaji(x.r))}</div>` : ''}<div style="margin-top:8px">${sayBtn(x.r)}</div></div>
     <div class="meaning" style="text-align:center">${esc(x.vi)}</div>${hv ? `<p class="hint" style="text-align:center">Âm Hán Việt: ${esc(hv)}</p>` : ''}
-    ${x.vd ? `<div class="ex" style="margin-top:10px"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><div class="jp">${esc(x.vd)}</div>${x.vdk && x.vdk !== x.vd ? `<div class="kana">${esc(x.vdk)}</div>` : ''}<div>${esc(x.vdv)}</div></div>${sayBtn(x.vd)}</div></div>` : ''}
+    ${vEx(x).length ? `<div class="ex" style="margin-top:10px"><div class="small muted">Ví dụ (${vEx(x).length})</div>${exHtml(vEx(x))}</div>` : ''}
     ${[...new Set([...x.w])].filter(c => KMAP.has(c)).map(c => { const k = KMAP.get(c); return `<div class="item" data-open="${k.id}" style="border:1px solid var(--line);border-radius:12px;margin-top:8px"><b class="big" style="font-size:30px">${esc(c)}</b><div style="flex:1;min-width:0">${esc(k.hv)} · ${esc(k.vi)}</div><span class="muted">›</span></div>`; }).join('')}`; }
   if (d === 'k') { const words = (K2V.get(x.k) || []).slice().sort((a, b) => LV_VX.indexOf(a.lv) - LV_VX.indexOf(b.lv)).slice(0, 8);
     return `<div class="row" style="justify-content:space-between"><span class="tag">${x.lv} · ${x.st} nét</span><button class="iconbtn" data-close>✕</button></div>
@@ -1328,7 +1338,7 @@ function showCard(){
     const viFace = `<div class="meaning">${esc(x.vi)}</div><div class="hint">${esc(x.loai || '')}</div>`;
     front = SES.front === 'jp' ? jpFace : viFace;
     const hv = hvOf(x.w);
-    back = (SES.front === 'jp' ? viFace : jpFace) + (hv ? `<div class="hint">Hán Việt: ${esc(hv)}</div>` : '') + (x.vd ? `<div class="ex"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><div class="jp">${esc(x.vd)}</div>${x.vdk && x.vdk !== x.vd ? `<div class="kana">${esc(x.vdk)}</div>` : ''}<div>${esc(x.vdv)}</div></div>${sayBtn(x.vd)}</div></div>` : '');
+    back = (SES.front === 'jp' ? viFace : jpFace) + (hv ? `<div class="hint">Hán Việt: ${esc(hv)}</div>` : '') + (vEx(x).length ? `<div class="ex" style="text-align:left">${exHtml(vEx(x))}</div>` : '');
   } else if (d === 'k') {
     speak = kSay(x);
     front = `<div class="big s1">${esc(x.k)}</div><div class="hint">Chữ này nghĩa là gì?</div>`;
@@ -1547,7 +1557,7 @@ function flFaces(id){
     speak = x.r; tag = 'Từ vựng · ' + x.lv;
     jp = `<div class="flterm ${flSize(x.w)}">${esc(x.w)}</div>${x.r !== x.w ? `<div class="flread">${esc(x.r)}</div>` : ''}${ro ? `<div class="flroma">${esc(romaji(x.r))}</div>` : ''}`;
     vi = `<div class="flmean">${esc(x.vi)}</div><div class="flsmall">${esc(x.loai || '')}${hvOf(x.w) ? ' · Hán Việt: ' + esc(hvOf(x.w)) : ''}</div>`;
-    more = x.vd ? `<div class="flnote"><div class="jp">${esc(x.vd)}</div>${x.vdk && x.vdk !== x.vd ? `<div class="flsmall jp">${esc(x.vdk)}</div>` : ''}<div>${esc(x.vdv)}</div></div>` : '';
+    more = vEx(x).length ? `<div class="flnote" style="text-align:left"><div class="flsmall" style="opacity:.75">Ví dụ (${vEx(x).length})</div>${exHtml(vEx(x))}</div>` : '';
   } else if (d === 'k') {
     speak = kSay(x); tag = 'Kanji · ' + x.lv + ' · ' + x.st + ' nét';
     jp = `<div class="flterm ft1">${esc(x.k)}</div>`;
@@ -1589,6 +1599,7 @@ function flRender(){
       <div class="flface flfront"><div class="fltag">${esc(f.tag + st2)}</div><button class="flsay" data-fsay aria-label="Nghe đọc">🔊</button><div class="flbody">${f.front}</div><div class="flhint">bấm để lật</div></div>
       <div class="flface flback"><div class="fltag">${esc(f.tag)}</div><button class="flsay" data-fsay aria-label="Nghe đọc">🔊</button><div class="flbody">${f.back}</div></div>
     </div></div></div>`;
+  area.querySelectorAll('[data-say]').forEach(b => { b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('pointerup', e => e.stopPropagation()); });
   area.querySelectorAll('[data-fsay]').forEach(b => { b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('click', e => { e.stopPropagation(); say(f.speak); }); });
   flDrag();
 }
@@ -2081,7 +2092,63 @@ function gmBuildQ(G2){
     else { errs++; G2.miss++; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); } });
 }
 
+/* Cày thuộc — học từng từ rồi kiểm tra 3 kiểu (Nhật→nghĩa · nghĩa→Nhật · nghe→chữ), sai thì quay lại ngay, đúng đủ 3 lần = thuộc (vào lịch ôn) */
+function gmCay(){
+  const all = gmPool(vstate.gmSrc || 'v', vstate.gmLv); if (all.length < 6) return toast('Nhóm này chưa đủ từ');
+  const todo = all.filter(x => !(S.mk[x.id] && S.mk[x.id][0] === 1) && !String(x.id).startsWith('thi:'));
+  if (!todo.length) return toast('🎉 Bạn đã thuộc hết nhóm này! Chọn nhóm khác.');
+  const weak = todo.filter(x => S.mk[x.id] && S.mk[x.id][0] === 0); // từ từng sai học trước
+  const queue = weak.concat(todo.filter(x => !weak.includes(x)));
+  const ROUND = 10, WS = 5, G2 = gmStart({game:'cay', score:0, done:0, combo:0, t0:Date.now()});
+  const ws = [], hist = []; let qi = 0, cur = null, lock = false;
+  const fill = () => { while (ws.length < WS && qi < queue.length && G2.done + ws.length < ROUND) ws.push({x:queue[qi++], lv:0, seen:false, wait:0}); };
+  const knownN = () => all.filter(x => S.mk[x.id] && S.mk[x.id][0] === 1).length;
+  const hud = () => `<div class="gmhud"><span>✅ ${G2.done}/${Math.min(ROUND, queue.length)} lượt này</span><span>${G2.combo >= 3 ? '🔥 ' + G2.combo : ''}</span><span>Đã thuộc ${knownN().toLocaleString('vi-VN')}/${all.length.toLocaleString('vi-VN')}</span></div>`;
+  const ex = x => { const v = VBYID.get(x.id); if (v && v.vd) return `<div class="ex" style="margin-top:12px;text-align:left"><div class="jp">${esc(v.vd)}</div><div class="small">${esc(v.vdv)}</div></div>`; const k = KBYID.get(x.id); return k && k.tu && k.tu.length ? `<div class="ex" style="margin-top:12px;text-align:left">${k.tu.slice(0, 3).map(t => { const [w, r, m] = t.split('|'); return `<div><span class="jp">${esc(w)}</span> <span class="small jp">${esc(r)}</span> — ${esc(m)}</div>`; }).join('')}</div>` : ''; };
+  const dots = it => `<div style="margin-top:6px;letter-spacing:4px">${[0, 1, 2].map(i => i < it.lv ? '●' : '○').join('')}</div>`;
+  function learn(it){ // thẻ học: nhìn, nghe, nhớ
+    it.seen = true; const x = it.x; say(x.say);
+    $('#sBody').innerHTML = hud() + `<div class="gmq"><div class="small muted">🆕 Từ mới — nhìn, nghe, đọc to 1 lần</div><div class="gmterm">${esc(x.q)}</div>${x.sub ? `<div class="gmsub">${esc(x.sub)}</div>` : ''}<div style="font-size:21px;margin-top:8px"><b>${esc(x.a)}</b></div>${sayBtn(x.say)}${ex(x)}</div>`;
+    $('#sFoot').innerHTML = '<button class="btn pri wide" id="cyGo">Nhớ rồi → kiểm tra</button>'; $('#cyGo').onclick = next;
+  }
+  function ask(it){
+    cur = it; lock = false; const x = it.x, mode = it.lv % 3; // 0: Nhật→nghĩa · 1: nghĩa→Nhật · 2: nghe→chữ
+    const opts = gmOpts(x, all, 4); let qh, oh;
+    if (mode === 0) { qh = `<div class="small muted">Nghĩa là gì?</div><div class="gmterm">${esc(x.q)}</div>${x.sub ? `<div class="gmsub">${esc(x.sub)}</div>` : ''}`; oh = o => esc(o.a); }
+    else if (mode === 1) { qh = `<div class="small muted">Chữ nào nghĩa là</div><div style="font-size:24px;font-weight:700;margin:10px 0">${esc(x.a)}</div>`; oh = o => `<span class="jp" style="font-size:22px">${esc(o.q)}</span>`; }
+    else { qh = `<div class="small muted">Nghe rồi chọn chữ đúng</div><button class="btn" id="cyEar" style="font-size:30px;margin:12px auto;display:block">🔊</button>`; oh = o => `<span class="jp" style="font-size:22px">${esc(o.q)}</span>${o.sub ? `<br><small class="jp">${esc(o.sub)}</small>` : ''}`; say(x.say); }
+    $('#sBody').innerHTML = hud() + `<div class="gmq" id="cyQ">${qh}${dots(it)}</div><div class="gmopts" style="margin-top:12px">${opts.map((o, i) => `<button class="gmopt" data-i="${i}">${oh(o)}</button>`).join('')}</div>`;
+    if ($('#cyEar')) $('#cyEar').onclick = () => say(x.say);
+    $('#sFoot').innerHTML = '<div class="row" style="justify-content:center"><button class="btn gmhintb" id="cyDk">🤔 Chưa nhớ — xem lại</button></div>';
+    $('#cyDk').onclick = () => { if (lock) return; it.lv = 0; it.wait = 1; gmMiss(x.id); G2.combo = 0; learn(it); };
+    $('#sBody').querySelectorAll('.gmopt').forEach(b => b.onclick = () => {
+      if (lock) return; lock = true; const o = opts[+b.dataset.i], ok = o === x;
+      $('#sBody').querySelectorAll('.gmopt').forEach((c, i) => { if (opts[i] === x) c.classList.add('ok'); });
+      if (ok) { it.lv++; G2.combo++; G2.score += 20 + Math.min(G2.combo, 10) * 5; gmXp(2); it.wait = 2; if (mode !== 2) say(x.say); }
+      else { b.classList.add('no'); it.lv = 0; it.wait = 1; G2.combo = 0; gmMiss(x.id); say(x.say); }
+      setTimeout(() => { if (!gmLive(G2)) return; if (it.lv >= 3) return mastered(it); next(); }, ok ? 650 : 1500);
+    });
+  }
+  function mastered(it){
+    ws.splice(ws.indexOf(it), 1); G2.done++; G2.score += 50; swipeMark(it.x.id, true); sfx('win');
+    $('#sBody').innerHTML = hud() + `<div class="gmq flashok"><div style="font-size:40px">🎉</div><div class="gmterm">${esc(it.x.q)}</div><div style="font-size:19px;margin-top:6px">${esc(it.x.a)}</div><div class="small muted" style="margin-top:8px">Thuộc rồi! App sẽ nhắc ôn lại đúng lúc sắp quên.</div></div>`;
+    $('#sFoot').innerHTML = ''; $('#sBar').style.width = (G2.done / Math.min(ROUND, queue.length) * 100) + '%';
+    setTimeout(() => { if (gmLive(G2)) next(); }, 900);
+  }
+  function next(){
+    if (!gmLive(G2)) return; fill();
+    if (!ws.length) { const secs = Math.round((Date.now() - G2.t0) / 1000); return gmEnd(G2.score, 'cay', 'Xong lượt!', `Thuộc thêm ${G2.done} từ trong ${Math.floor(secs / 60)} phút ${secs % 60} giây · tổng đã thuộc ${knownN()}/${all.length}`, gmCay); }
+    ws.forEach(w => { if (w.wait > 0) w.wait--; });
+    const ready = ws.filter(w => !w.wait), pickFrom = ready.length ? ready : ws;
+    const it = pickFrom.slice().sort((a, b) => (a.seen - b.seen) || (a.lv - b.lv))[0];
+    if (hist[hist.length - 1] === it && pickFrom.length > 1) { const alt = pickFrom.find(w => w !== it); hist.push(alt); return alt.seen ? ask(alt) : learn(alt); }
+    hist.push(it); return it.seen ? ask(it) : learn(it);
+  }
+  $('#sCount').textContent = 'Cày thuộc'; next();
+}
+
 const GM_GAMES = [
+  ['cay', '覚', 'Cày thuộc', 'Học từng từ → kiểm tra 3 kiểu → thuộc hẳn · 10 từ mỗi lượt', gmCay],
   ['boss', '鬼', 'Đánh Boss', 'Trả lời đúng để chém, 10 con boss Nhật · 5 mạng', gmBoss],
   ['rain', '雨', 'Mưa chữ', 'Chọn nghĩa trước khi chữ rơi xuống · nhanh dần', gmRain],
   ['bubble', '泡', 'Bắt bong bóng', '60 giây · chạm đúng chữ đang bay lên', gmBubble],
@@ -2887,6 +2954,7 @@ views['hoc'] = () => {
     ${mod('#tu-vung', '語', 'Từ vựng N5–N1', V.length.toLocaleString('vi-VN') + ' từ theo cấp')}
     ${mod('#chu-de', '類', 'Từ theo chủ đề', (TOPICS.length - 1) + ' chủ đề đời sống')}
     ${mod('#kanji', '字', 'Kanji', K.length.toLocaleString('vi-VN') + ' chữ thường dùng')}
+    ${mod('#tro-choi', '覚', 'Cày thuộc', 'Cách nhớ nhanh nhất · trong Trò chơi')}
   </div>
   <h3>Giao tiếp · Kỹ năng</h3>
   <div class="mods">
