@@ -534,6 +534,8 @@ a,button,.opt,.mod,label{touch-action:manipulation;-webkit-tap-highlight-color:t
 .hc-t{display:inline-flex;flex-direction:column;align-items:center;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:5px 9px;font:inherit;color:var(--ink);max-width:100%;cursor:pointer;line-height:1.25}
 .hc-t b{font-size:18px;font-weight:600}.hc-t small{font-size:11px;color:var(--muted)}.hc-t i{font-style:normal;font-size:12px;color:var(--muted);text-align:center}.hc-t u{text-decoration:none;font-size:11px;color:var(--accent,#c2410c);text-align:center}
 .hc-t.nw{border-color:var(--accent,#c2410c)}.hc-t.ok{opacity:.8}.hc-t.part{background:transparent;border-style:dashed;cursor:default}.hc-t.unk{background:transparent;cursor:default;opacity:.85}.hc-t.raw{border:none;background:none;padding:5px 2px;cursor:default}
+.flbtns{grid-template-columns:repeat(3,minmax(0,1fr))}.flbtns button{overflow:hidden;text-overflow:ellipsis}
+.flnav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.flnav .flprev{padding:10px;font-size:15px}.flnav .flnext{border-color:var(--gold);color:var(--gold)}
 </style>
 
 <div class="app">
@@ -1524,10 +1526,11 @@ views['lat-the'] = () => {
     <label><input type="checkbox" id="flRoma" ${vstate.flRoma ? 'checked' : ''}> Hiện romaji</label>
     <label><input type="checkbox" id="flRev" ${vstate.flRev ? 'checked' : ''}> Mặt trước tiếng Việt</label>
   </div></details>
-  <div class="flprog"><button class="flprev" id="flBack" disabled title="Quay lại thẻ vừa chấm (phím Backspace)">↶ Thẻ trước</button><span id="flLeft" style="margin-right:auto"></span><span id="flKn">Đã thuộc ${known.toLocaleString('vi-VN')} / ${base.length.toLocaleString('vi-VN')}</span></div>
+  <div class="flprog"><span id="flLeft" style="margin-right:auto"></span><span id="flKn">Đã thuộc ${known.toLocaleString('vi-VN')} / ${base.length.toLocaleString('vi-VN')}</span></div>
   <div class="flbar"><i id="flBarI" style="width:${(base.length ? known / base.length * 100 : 0).toFixed(2)}%"></i></div>
   <div id="flArea"></div>
-  <div class="flbtns" id="flBtns"><button class="no" id="flNo">✗ Chưa thuộc</button><button id="flFlip">↺ Lật thẻ</button><button class="ok" id="flOk">✓ Thuộc rồi</button></div>
+  <div class="flbtns" id="flBtns"><button class="no" id="flNo">✗ Chưa thuộc</button><button id="flFlip">↺ Lật</button><button class="ok" id="flOk">✓ Thuộc rồi</button></div>
+  <div class="flnav"><button class="flprev" id="flBack" disabled title="Quay lại thẻ trước (phím Backspace)">‹ Thẻ trước</button><button class="flprev flnext" id="flNext" title="Sang thẻ tiếp, chưa chấm (phím ↓)">Thẻ tiếp ›</button></div>
   <div class="flhelp">Bấm vào thẻ để lật · 🔊 nghe đọc · vuốt phải = thuộc rồi, vuốt trái = chưa thuộc (thẻ quay lại cuối vòng).<br>Chấm nhầm thì bấm ↶ Thẻ trước để lật ngược về thẻ vừa rồi và chấm lại.<br>Bàn phím: Space lật · ← chưa thuộc · → thuộc rồi · Backspace thẻ trước · S nghe.</div>`;
 };
 views['lat-the'].after = () => {
@@ -1538,7 +1541,7 @@ views['lat-the'].after = () => {
   $('#flRound').onchange = e => { vstate.flRound = +e.target.value; saveUi(); flRebuild(); };
   ['flShuffle', 'flRead', 'flRoma', 'flRev'].forEach(k => $('#' + k).onchange = e => { vstate[k] = e.target.checked; saveUi(); k === 'flShuffle' ? flRebuild() : flRender(); });
   let qt; $('#flQ').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { vstate.flQ = e.target.value; saveUi(); flRebuild(); }, 300); };
-  $('#flFlip').onclick = flFlip; $('#flOk').onclick = () => flFly(1); $('#flNo').onclick = () => flFly(-1); $('#flBack').onclick = flBack;
+  $('#flFlip').onclick = flFlip; $('#flOk').onclick = () => flFly(1); $('#flNo').onclick = () => flFly(-1); $('#flBack').onclick = flBack; $('#flNext').onclick = flSkip;
   flRebuild();
 };
 function flRebuild(){
@@ -1615,6 +1618,13 @@ function flAnswer(ok){
   if (ok) { FL.ok++; FL.no.delete(id); } else { FL.no.add(id); FL.queue.push(id); }
   FL.flipped = false; flRender(); flStat();
 }
+/* Thẻ tiếp: sang thẻ sau mà không chấm (thẻ này quay lại cuối vòng); ‹ Thẻ trước quay về được */
+function flSkip(){
+  if (FL.queue.length < 2) return; const id = FL.queue[0], t = dayNum(), cp = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  FL.hist.push({id, queue:FL.queue.slice(), ok:FL.ok, no:[...FL.no], mk:cp(S.mk[id]), card:cp(S.cards[id]), daily:cp(S.meta.daily), streak:cp(S.meta.streak), t, h:(S.meta.hist || {})[t]});
+  if (FL.hist.length > 50) FL.hist.shift();
+  FL.queue.push(FL.queue.shift()); FL.flipped = false; flRender(); sfx('tap');
+}
 /* Thẻ trước: lật ngược về thẻ vừa chấm, xoá kết quả chấm đó (như chưa từng chấm) */
 function flBack(){
   const p = FL.hist && FL.hist.pop(); if (!p) return;
@@ -1658,6 +1668,7 @@ document.addEventListener('keydown', e => {
   else if (e.code === 'ArrowRight') flFly(1);
   else if (e.code === 'ArrowLeft') flFly(-1);
   else if (e.code === 'Backspace') { e.preventDefault(); flBack(); }
+  else if (e.code === 'ArrowDown') { e.preventDefault(); flSkip(); }
   else if (e.code === 'KeyS' && FL.queue.length) say(flFaces(FL.queue[0]).speak);
 });
 
