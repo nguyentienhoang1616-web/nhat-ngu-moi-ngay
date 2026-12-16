@@ -1,8 +1,8 @@
-const C = 'nhat-ngu-b2d5b12cc9';
-const FILES = ['./', 'index.html', 'net.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const C = 'nhat-ngu-0817ab422c';
+const FILES = ['./', 'index.html', 'am.json', 'net.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('nhat-ngu-') && k !== C && k !== C + '-font' && k !== 'nhat-ngu-am').map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('nhat-ngu-') && k !== C && k !== C + '-font' && k !== 'nhat-ngu-am' && k !== 'nhat-ngu-lib').map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Mở nhanh từ bộ nhớ máy (chạy không mạng); có mạng thì lặng lẽ lấy bản mới cho lần mở sau.
 self.addEventListener('fetch', e => {
@@ -17,6 +17,8 @@ self.addEventListener('fetch', e => {
       const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit || c.match('index.html'));
       return hit || net;
     })));
+  } else if (u.hostname === 'cdn.jsdelivr.net') { // thư viện bộ nghe AI: lưu lại để chấm nói không cần mạng
+    e.respondWith(caches.open('nhat-ngu-lib').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
   } else if (u.hostname.endsWith('fonts.googleapis.com') || u.hostname.endsWith('fonts.gstatic.com')) {
     e.respondWith(caches.open(C + '-font').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { c.put(e.request, r.clone()); return r; }))));
   }

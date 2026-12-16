@@ -976,7 +976,11 @@ views['cai-dat'] = () => { const s = ST(); return `<h2>Cài đặt</h2>${offPane
   <h3>Xoá tiến độ</h3><p class="small muted">Xoá mọi thẻ đã học, chuỗi ngày, số liệu. Không lấy lại được.</p><button class="btn ghost" id="reset">${resetArmed ? 'Bấm lần nữa để xoá hẳn' : 'Xoá tiến độ'}</button>
   <h3>Nguồn dữ liệu</h3><p class="small muted">Danh sách từ JLPT: Jonathan Waller (tanos.co.uk, CC BY) qua open-anki-jlpt-decks. Kanji: KANJIDIC2 (EDRDG, CC BY-SA) và kanji-data. Nghĩa tiếng Việt, câu ví dụ, mẹo nhớ và kaiwa do Claude soạn và soát lại; có thể còn sót lỗi nhỏ.</p>`; };
 views['cai-dat'].after = () => {
-  document.querySelectorAll('[data-off]').forEach(b => b.onclick = () => offGet(b.dataset.off, b));
+  document.querySelectorAll('[data-off]').forEach(b => b.onclick = () => offGet(b.dataset.off, b).then(offCheck)); offCheck().catch(() => {});
+  const oa = $('#offAll'); if (oa) oa.onclick = async () => { oa.disabled = true; const st = $('#offSt');
+    try { st.textContent = '⏬ Đang tải bộ nghe AI…'; WH_LIVE = st; await whLoad(st); } catch (e) { st.textContent = 'Bộ nghe AI chưa tải được (mạng yếu) — tải phần giọng trước.'; }
+    for (const k of ['kaiwa', 'n54', 'thi']) { const b = document.querySelector(`[data-off="${k}"]`); if (b && document.body.contains(b)) await offGet(k, b); }
+    oa.textContent = '✅ Đã tải xong — mất mạng vẫn học đủ'; offCheck().catch(() => {}); };
   const s = ST(), num = (id, k, max) => { $(id).onchange = e => { s[k] = Math.max(0, Math.min(max, parseInt(e.target.value, 10) || 0)); save(); }; };
   num('#sNV', 'newV', 100); num('#sNK', 'newK', 50); num('#sNP', 'newP', 50);
   $('#sRo').onchange = e => { s.romaji = e.target.checked; save(); };
@@ -2527,8 +2531,18 @@ function offPacks(){
 function offPanel(){
   if (!/^https?:/.test(location.protocol) || !('caches' in window) || !Object.keys(AM).length) return '';
   return `<div class="panel" style="margin-top:12px"><b>📥 Tải giọng về máy (nghe không cần mạng)</b><div class="small muted" style="margin:4px 0 8px">Nên dùng Wi-Fi. Đã tải thì đi tàu, mất sóng vẫn nghe được giọng Nhật rõ. Mỗi file ~10–25KB.</div>
+    <button class="btn pri" id="offAll" style="width:100%;margin-bottom:6px">📥 Tải hết 1 lần — bộ nghe AI + kaiwa + từ N5–N4 + đề nghe (~190MB)</button>
     ${offPacks().map(p => `<div class="row" style="justify-content:space-between;margin-top:6px"><span class="small">${p[1]} · ${p[2].length} file (~${Math.round(p[2].length * 16 / 1024)}MB)</span><button class="btn" data-off="${p[0]}">Tải</button></div>`).join('')}
-    <div class="small" id="offSt" style="margin-top:8px"></div></div>`;
+    <div class="small" id="offSt" style="margin-top:8px"></div><div class="small" id="offChk" style="margin-top:8px;line-height:1.7"></div></div>`;
+}
+async function offCheck(){
+  const el = $('#offChk'); if (!el) return;
+  const ks = await caches.keys(), has = async (pre, test) => { for (const k of ks.filter(k => k.startsWith(pre))) { const c = await caches.open(k); for (const r of await c.keys()) if (test(r.url)) return true; } return false; };
+  const app = await has('nhat-ngu-', u => /index\.html$|\/$/.test(u)), am = await has('nhat-ngu-', u => /am\.json$/.test(u));
+  const lib = await has('nhat-ngu-lib', u => /transformers/.test(u)), model = await has('transformers-cache', u => /whisper/.test(u));
+  const nMp3 = ks.includes('nhat-ngu-am') ? (await (await caches.open('nhat-ngu-am')).keys()).length : 0;
+  const L = (ok, a, b) => `${ok ? '✅' : '⬜'} ${ok ? a : b}`;
+  el.innerHTML = `<b>📴 Học không mạng:</b><br>${L(app, 'Bài học, từ vựng, kanji, đề thi, game — có sẵn trong máy', 'Mở app 1 lần khi có mạng để lưu vào máy')}<br>${L(am && nMp3, 'Giọng Nhật rõ: ' + nMp3 + ' file đã trong máy (câu chưa tải đọc bằng giọng của điện thoại)', 'Chưa tải giọng — bấm Tải ở trên (không tải vẫn nghe giọng điện thoại)')}<br>${L(lib && model, 'Bộ nghe AI (chấm nói) đã trong máy — nói không cần mạng', 'Bộ nghe AI chưa tải — có Wi-Fi thì vào Kaiwa bấm 🎤 một lần')}`;
 }
 async function offGet(key, btn){
   const pk = offPacks().find(p => p[0] === key); if (!pk) return; const files = pk[2], st = $('#offSt');
@@ -2681,7 +2695,7 @@ function ro2kana(s){ // romaji gõ tay → hiragana (Hepburn cơ bản)
 /* Micro kiểu bấm-để-nói / bấm-để-dừng: nghe liên tục, hiện chữ ngay khi nói; không nghe được thì gõ */
 /* ===== Bộ nghe AI (Whisper chạy ngay trên máy, transformers.js) — chuẩn hơn bộ nghe của trình duyệt với giọng người nước ngoài ===== */
 const MIC_OK = !!SR || !!(navigator.mediaDevices && window.MediaRecorder);
-const asrAI = () => ST().asr !== 'nhanh' && !!(navigator.mediaDevices && window.MediaRecorder) || !SR;
+const asrAI = () => (ST().asr !== 'nhanh' || !navigator.onLine) && !!(navigator.mediaDevices && window.MediaRecorder) || !SR; // mất mạng: micro nhanh (cần mạng) không chạy → luôn dùng bộ nghe AI trên máy
 function asrChips(){ return `<div class="small muted" style="margin-top:6px">Cách nghe micro</div><div class="chips"><button class="chip ${asrAI() ? 'on' : ''}" data-asr="ai">🎯 Chuẩn (AI Whisper)</button>${SR ? `<button class="chip ${asrAI() ? '' : 'on'}" data-asr="nhanh">⚡ Nhanh (Google)</button>` : ''}</div><p class="small muted" style="margin:0 0 6px">${asrAI() ? (WH ? '✅ Bộ nghe AI đã sẵn sàng.' : 'Lần đầu tự tải bộ nghe AI 40–200MB tuỳ máy (nên dùng Wi-Fi), các lần sau không tải lại. Ngừng nói 1 giây là tự dừng, AI nghe trong 1–3 giây.') : 'Nhanh, hiện chữ ngay khi nói, nhưng hay nghe sai giọng người nước ngoài.'}</p>`; }
 function asrChipsAfter(){ if (asrAI() && !WH && navigator.onLine !== false) setTimeout(() => { const h = document.querySelector('[data-asr="ai"]'); if (h && !WREC) WH_LIVE = h.parentNode.nextElementSibling; }, 0); if (asrAI() && !WH && navigator.onLine !== false) setTimeout(() => whLoad(null).then(() => { const n = document.querySelector('[data-asr="ai"]'); if (n && n.parentNode.nextElementSibling) n.parentNode.nextElementSibling.textContent = '✅ Bộ nghe AI đã sẵn sàng.'; }).catch(() => {}), 300); document.querySelectorAll('[data-asr]').forEach(b => b.onclick = () => { ST().asr = b.dataset.asr; save(); route(); }); }
 let WH = null, WHP = null, WREC = null;
@@ -2726,7 +2740,7 @@ async function whToggle(btn, live, onText, expect){
       txt = String(out && out.text || '').trim();
       if (/ご視聴|チャンネル登録|字幕/.test(txt) && dec.duration < 6) txt = '';
       txt = txt.replace(/(^|[^0-9０-９])([0-9０-９])(?![0-9０-９])/g, (m, a, d) => a + '〇一二三四五六七八九'[+d.normalize('NFKC')]);
-    } catch (e) { ST().asr = 'nhanh'; save(); live.innerHTML = 'Không tải được bộ nghe AI (mạng yếu?) — đã chuyển sang micro nhanh, bấm 🎤 thử lại.'; return; }
+    } catch (e) { if (!navigator.onLine) { live.innerHTML = '📴 Đang mất mạng và bộ nghe AI chưa có trong máy. Lần sau có Wi-Fi, bấm 🎤 một lần để tải về — từ đó nói không cần mạng.'; return; } ST().asr = 'nhanh'; save(); live.innerHTML = 'Không tải được bộ nghe AI (mạng yếu?) — đã chuyển sang micro nhanh, bấm 🎤 thử lại.'; return; }
     if (!document.body.contains(live)) return; // người học đã rời màn hình này
     if (txt) onText(txt); else live.innerHTML = 'Chưa nghe rõ — bấm 🎤 nói lại: nói <b>to, chậm, từng cụm</b>.';
   };
