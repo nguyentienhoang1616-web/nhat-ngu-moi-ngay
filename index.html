@@ -523,6 +523,13 @@ main.enter>*:nth-child(2){animation-delay:.03s}main.enter>*:nth-child(3){animati
 .study:not([hidden]){animation:stIn .28s cubic-bezier(.2,.7,.2,1)}
 @keyframes stIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){main.enter>*,.study:not([hidden]){animation:none}*{scroll-behavior:auto!important}}
+/* Mượt trên điện thoại: bỏ làm mờ nền (tốn GPU mỗi khung hình), bấm không trễ, phản hồi chạm, danh sách dài chỉ vẽ phần đang thấy */
+a,button,.opt,.mod,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.btn,.opt,.mod,.gmopt,a.panel{transition:transform .12s ease,filter .12s ease}
+.btn:active,.opt:active,.mod:active,.gmopt:active,a.panel:active{transform:scale(.97);filter:brightness(.95)}
+.phrase{content-visibility:auto;contain-intrinsic-size:auto 96px}
+@media (pointer:coarse){nav.tabs{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--surface)}.hero2{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(255,255,255,.28)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 
 <div class="app">
@@ -774,6 +781,29 @@ function route(){
   vw.innerHTML = views[name]();
   if (moved) { vw.scrollTop = 0; vw.classList.remove('enter'); void vw.offsetWidth; vw.classList.add('enter'); }
   if (views[name].after) views[name].after();
+  if (!/^(hoc|cai-dat|tien-do|tra-cuu|tro-choi|lat-the|tu-vung|kanji|kaiwa)$/.test(name)) { const h2 = vw.querySelector('h2'); try { localStorage.setItem('nnmn-last', JSON.stringify({r:name, t:(h2 ? h2.textContent : name).trim().slice(0, 40), at:Date.now()})); } catch (e) {} }
+}
+let INSTALL_EV = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL_EV = e; if (/^#?(hoc)?$/.test(location.hash.replace('#', ''))) route(); });
+function installCard(){
+  const sa = matchMedia('(display-mode: standalone)').matches || navigator.standalone; if (sa || localStorage.getItem('nnmn-noinst')) return '';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (!INSTALL_EV && !ios) return '';
+  return `<div class="panel" id="instCard" style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span style="font-size:22px">📲</span><span style="flex:1;min-width:0"><b>Cài app ra màn hình chính</b><span class="small muted" style="display:block">${ios ? 'Bấm nút Chia sẻ ⬆️ ở Safari → “Thêm vào MH chính”' : 'Mở 1 chạm như app thật, học không cần mạng'}</span></span>${ios ? '' : '<button class="btn pri" id="instGo">Cài</button>'}<button class="btn" id="instNo" aria-label="Ẩn">✕</button></div>`;
+}
+function lastPlace(){ try { const l = JSON.parse(localStorage.getItem('nnmn-last') || 'null'); return l && views[l.r] && Date.now() - l.at < 4 * 864e5 ? l : null; } catch (e) { return null; } }
+/* ===== Học nhanh 5 phút: ôn thẻ → 1 trò chơi → nói 3 câu, 1 chạm ===== */
+let Q5 = null;
+function q5Btn(){ if (!Q5) return; const b = $('#gmBack') || $('#sEnd'); if (b) { b.textContent = Q5.length ? 'Tiếp ▶' : 'Xong 5 phút 🎉'; b.classList.add('pri'); } const a = $('#gmAgain'); if (a) a.hidden = true; }
+function q5Start(){ Q5 = ['the', 'game', 'px']; q5Next(); }
+function q5Next(){
+  if (!Q5) return; const st = Q5.shift(); if (!st) { Q5 = null; gmXp(15); toast('🎉 Xong 5 phút hôm nay! +15 XP'); return; }
+  if (st === 'the') { let q = buildToday(['v', 'k', 'p']).slice(0, 10); if (!q.length) q = extraNew('v', 5); if (!q.length) return q5Next(); toast('① Ôn thẻ (' + q.length + ')'); startSession(q, '⚡ 5 phút · ôn thẻ', true); }
+  else if (st === 'game') { // ưu tiên từ hay sai; không đủ thì từ cấp đang học
+    const lv = vstate.gmLv && XL_LV.includes(vstate.gmLv) ? vstate.gmLv : (S.meta.lvEst && S.meta.lvEst.lv) || 'N5';
+    vstate.gmSrc = gmPool('w').length >= 8 ? 'w' : 'v'; vstate.gmLv = lv; if (gmPool(vstate.gmSrc, lv).length < 8) { vstate.gmSrc = 'v'; vstate.gmLv = 'N5'; }
+    const ok = GM_GAMES.filter(g => ['tf', 'bubble', 'match', 'listen', 'rain', 'boss'].includes(g[0])); const g = ok[Math.floor(Math.random() * ok.length)]; toast('② Trò chơi: ' + g[2]); g[4](); }
+  else if (st === 'px') { toast('③ Nói 3 câu'); pxStart(3); }
 }
 window.addEventListener('hashchange', route);
 $('#btnSearch').onclick = () => { location.hash = 'tra-cuu'; };
@@ -966,6 +996,7 @@ views['cai-dat'] = () => { const s = ST(); return `<h2>Cài đặt</h2>${offPane
     <div class="field"><label for="sRo">Hiện romaji (chữ La-tinh) dưới hiragana</label><input id="sRo" type="checkbox" ${s.romaji ? 'checked' : ''}></div>
     <div class="field"><label for="sAu">Tự đọc khi lật thẻ</label><input id="sAu" type="checkbox" ${s.autoplay ? 'checked' : ''}></div>
     <div class="field"><label for="sFx">Âm thanh trò chơi</label><input id="sFx" type="checkbox" ${s.sfx !== false ? 'checked' : ''}></div>
+    <div class="field"><label for="sRung">Rung nhẹ khi đúng / sai</label><input id="sRung" type="checkbox" ${s.rung !== false ? 'checked' : ''}></div>
     <div class="field"><label for="sSk">Hoa anh đào rơi</label><input id="sSk" type="checkbox" ${s.sakura !== false ? 'checked' : ''}></div>
     <div class="field"><label for="sVoice">Giọng đọc tiếng Nhật</label><select id="sVoice"><option value="">Tự chọn giọng tốt nhất</option>${('speechSynthesis' in window ? speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang)) : []).map(v => `<option ${v.name === s.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
       <div class="small muted" style="margin-top:4px">Giọng nghe không rõ? <b>Android</b>: Cài đặt → Hệ thống → Ngôn ngữ → Chuyển văn bản thành giọng nói → Dịch vụ của Google → tải giọng <b>Tiếng Nhật</b>. <b>iPhone</b>: Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Nhật → tải giọng <b>(Nâng cao)</b>. Tải xong mở lại app rồi chọn giọng ở đây.</div></div>
@@ -986,6 +1017,7 @@ views['cai-dat'].after = () => {
   $('#sRo').onchange = e => { s.romaji = e.target.checked; save(); };
   $('#sAu').onchange = e => { s.autoplay = e.target.checked; save(); };
   $('#sFx').onchange = e => { s.sfx = e.target.checked; save(); if (s.sfx) sfx('ok'); };
+  $('#sRung').onchange = e => { s.rung = e.target.checked; save(); if (s.rung && navigator.vibrate) navigator.vibrate(30); };
   $('#sSk').onchange = e => { s.sakura = e.target.checked; save(); if (window.sakuraSync) sakuraSync(); };
   $('#sVoice').onchange = e => { s.voice = e.target.value; save(); pickVoice(); say('こんにちは。よろしくお願いします。'); };
   $('#sRate').onchange = e => { s.rate = parseFloat(e.target.value); save(); say('こんにちは'); };
@@ -1019,8 +1051,8 @@ function startSession(ids, title, ignoreLimit, cram){
   SES = {title, queue:ids.slice(), total:ids.length, done:0, seen:new Set(), flipped:false, ignoreLimit:!!ignoreLimit, cram:!!cram, front:null, again:0};
   $('#study').hidden = false; document.body.style.overflow = 'hidden'; showCard();
 }
-function endSession(){ if (typeof stopRecog === 'function') stopRecog(); if (window.AU_EL) AU_EL.pause(); try { if (DD_LOCK) { DD_LOCK.release(); DD_LOCK = null; } } catch (e) {} $('#study').hidden = true; document.body.style.overflow = ''; if (window.speechSynthesis) speechSynthesis.cancel(); SES = null; route(); }
-$('#sClose').onclick = endSession;
+function endSession(){ if (Q5) setTimeout(q5Next, 350); if (typeof stopRecog === 'function') stopRecog(); if (window.AU_EL) AU_EL.pause(); try { if (DD_LOCK) { DD_LOCK.release(); DD_LOCK = null; } } catch (e) {} $('#study').hidden = true; document.body.style.overflow = ''; if (window.speechSynthesis) speechSynthesis.cancel(); SES = null; route(); }
+$('#sClose').onclick = () => { Q5 = null; endSession(); }; // tự thoát giữa chừng = dừng chuỗi 5 phút
 function frontSide(id){ const s = ST().dir; const d = deckOf(id); if (d === 'k') return 'jp'; return s === 'mix' ? (Math.random() < 0.5 ? 'jp' : 'vi') : s; }
 function showCard(){
   if (!SES) return;
@@ -1029,7 +1061,7 @@ function showCard(){
   $('#sCount').textContent = SES.done + ' / ' + SES.total;
   if (!SES.queue.length) {
     body.innerHTML = `<div class="empty" style="margin:auto"><div class="big s2">🎉</div><h2>Xong ${esc(SES.title)}</h2><p>Bạn đã đi hết ${SES.total} thẻ${SES.again ? ', có ' + SES.again + ' lần quên — các thẻ đó sẽ quay lại sớm' : ''}.</p></div>`;
-    foot.innerHTML = '<button class="btn pri wide" id="sEnd">Về trang trước</button>'; $('#sEnd').onclick = endSession; return;
+    foot.innerHTML = '<button class="btn pri wide" id="sEnd">Về trang trước</button>'; $('#sEnd').onclick = endSession; q5Btn(); return;
   }
   const id = SES.queue[0], x = BY.get(id), d = deckOf(id);
   SES.flipped = false; SES.front = frontSide(id);
@@ -1359,6 +1391,7 @@ document.addEventListener('keydown', e => {
 /* Âm thanh trò chơi (tự tổng hợp bằng WebAudio, không tải file) + nút Gợi ý */
 let GM_AC = null, GM_HINTED = false;
 function sfx(kind){
+  if (ST().rung !== false && navigator.vibrate) { try { navigator.vibrate(kind === 'no' || kind === 'lose' ? [40, 60, 40] : kind === 'ok' ? 18 : kind === 'win' ? [20, 40, 60] : 0); } catch (e) {} }
   if (ST().sfx === false) return;
   try { GM_AC = GM_AC || new (window.AudioContext || window.webkitAudioContext)(); if (GM_AC.state === 'suspended') GM_AC.resume(); } catch (e) { return; }
   const ac = GM_AC, t = ac.currentTime;
@@ -1571,7 +1604,7 @@ function gmEnd(score, kind, title, line, again){
   $('#sBar').style.width = '100%';
   $('#sBody').innerHTML = `<div class="empty" style="margin:auto"><div class="gmbig">${score}</div><h2>${rec && score ? '🏆 Kỷ lục mới!' : title}</h2><p>${line} · kỷ lục ${Math.max(score, best)}</p><p class="muted small">Từ trả lời sai đã vào nhóm "chưa thuộc" để ôn lại.</p></div>`;
   $('#sFoot').innerHTML = `<div class="row" style="justify-content:center"><button class="btn" id="gmBack">Thoát</button><button class="btn pri" id="gmAgain">Chơi lại</button></div>`;
-  $('#gmBack').onclick = endSession; $('#gmAgain').onclick = again;
+  $('#gmBack').onclick = endSession; $('#gmAgain').onclick = again; q5Btn();
   gmShowMissed();
 }
 const gmStart = G2 => { SES = {quiz:true, game:G2}; gmOpen(); gmBegin(); return G2; };
@@ -2144,6 +2177,9 @@ function smartHome(){
   </div>`;
 }
 function smartHomeAfter(){
+  const q5 = $('#q5Go'); if (q5) q5.onclick = q5Start;
+  const ig = $('#instGo'); if (ig) ig.onclick = async () => { if (!INSTALL_EV) return; INSTALL_EV.prompt(); try { await INSTALL_EV.userChoice; } catch (e) {} INSTALL_EV = null; route(); };
+  const ino = $('#instNo'); if (ino) ino.onclick = () => { localStorage.setItem('nnmn-noinst', '1'); $('#instCard').remove(); };
   document.querySelectorAll('[data-smt]').forEach(a => a.onclick = () => { const v = a.dataset.smt; if (v === 'weak') { vstate.gmSrc = 'w'; saveUi(); } else if (v.startsWith('dl:')) { vstate.dlLv = v.slice(3); saveUi(); } });
   if ($('#wodMic')) $('#wodMic').onclick = () => { const w = wordOfDay(); if (!w) return; micToggle($('#wodMic'), $('#wodLive'), txt => {
     const hk = spNorm(toKanaGuess(txt)), has = txt.includes(w.w) || hk.includes(spNorm(w.r)) || (w.w.length > 1 && txt.includes(w.w.slice(0, -1)) && /[うくぐすつぬぶむるい]$/.test(w.w));
@@ -2188,13 +2224,13 @@ views['phan-xa'] = () => {
 views['phan-xa'].after = () => {
   asrChipsAfter();
   document.querySelectorAll('[data-pxg]').forEach(b => b.onclick = () => { vstate.pxG = b.dataset.pxg; saveUi(); route(); });
-  $('#pxGo').onclick = pxStart;
+  $('#pxGo').onclick = () => pxStart();
 };
-function pxStart(){
+function pxStart(n){
   const g = vstate.pxG == null ? '' : String(vstate.pxG), H = S.px || {};
   const pool = PH.filter(x => (g === '' || String(x.si) === g) && x.ai === 'mình nói');
   const weak = shuffle(pool.filter(x => H[x.id] != null && H[x.id] < 70)), fresh = shuffle(pool.filter(x => H[x.id] == null)), rest = shuffle(pool.filter(x => (H[x.id] || 0) >= 70));
-  const qs = [...weak.slice(0, 4), ...fresh, ...rest].slice(0, 10);
+  const qs = [...weak.slice(0, 4), ...fresh, ...rest].slice(0, n || 10);
   SES = {quiz:true, px:{qs, k:0, sum:0, log:[]}}; gmOpen(); gmBegin(); pxQ();
 }
 function pxQ(){
@@ -2232,7 +2268,7 @@ function pxEnd(X){
   $('#sBody').innerHTML = `<div class="empty" style="margin:auto"><div class="gmbig">${pct}</div><h2>${pct >= 80 ? 'Phản xạ rất nhanh!' : pct >= 55 ? 'Khá — nói lại các câu chưa đạt' : 'Cần luyện thêm'}</h2><p>Điểm trung bình ${X.log.length} câu</p>
     ${bad.length ? `<div class="rvtr" style="text-align:left"><b>📚 Câu cần nói lại (${bad.length})</b>${bad.map(l => `<div class="rvtl"><div>${esc(l[0].vi)}</div><div class="jp">${esc(l[0].jp)} <button class="rvsay" data-say="${esc(l[0].jp)}">🔊</button></div>${l[1] ? `<div class="small muted">Bạn nói: <span class="jp">${esc(l[1])}</span> · ${l[2]} điểm</div>` : ''}</div>`).join('')}</div>` : ''}</div>`;
   $('#sFoot').innerHTML = `<div class="row" style="justify-content:center"><button class="btn" id="gmBack">Thoát</button><button class="btn pri" id="gmAgain">10 câu nữa</button></div>`;
-  $('#gmBack').onclick = endSession; $('#gmAgain').onclick = pxStart;
+  $('#gmBack').onclick = endSession; $('#gmAgain').onclick = () => pxStart(); q5Btn();
 }
 
 /* ================= Shadowing (16/12/2026): nghe 1 câu → tự bật mic → nói theo → chấm → câu tiếp ================= */
@@ -2563,8 +2599,9 @@ views['hoc'] = () => {
   const mod = (href, ic, name, sub, badge) => `<a class="mod" href="${href}">${badge ? `<span class="badge">${badge}</span>` : ''}<span class="ic">${ic}</span><b>${name}</b><span>${sub}</span></a>`;
   const soon = (ic, name, sub) => `<div class="mod soon" aria-disabled="true"><span class="badge">sắp có</span><span class="ic">${ic}</span><b>${name}</b><span>${sub}</span></div>`;
   const hr = new Date().getHours(), gr = hr < 11 ? ['おはようございます','Chào buổi sáng'] : hr < 18 ? ['こんにちは','Chào buổi chiều'] : ['こんばんは','Chào buổi tối'];
-  return `<section class="hero"><div class="herotx"><span class="jp">${gr[0]}</span><h2>${gr[1]}! Hôm nay học gì nào?</h2><div class="row"><a class="btn pri" href="#hom-nay">Học hôm nay${todayN ? ' · ' + todayN : ''}</a><a class="btn hero2" href="#tro-choi">🎮 Chơi game</a></div></div></section>
+  return `<section class="hero"><div class="herotx"><span class="jp">${gr[0]}</span><h2>${gr[1]}! Hôm nay học gì nào?</h2><div class="row"><button class="btn pri" id="q5Go">⚡ Học nhanh 5 phút</button><a class="btn" href="#hom-nay">Học hôm nay${todayN ? ' · ' + todayN : ''}</a><a class="btn hero2" href="#tro-choi">🎮 Chơi game</a></div></div></section>
   <div class="stat" style="margin-bottom:14px"><div><b>${streak}</b><span>ngày liên tiếp</span></div><div><b>${known.toLocaleString('vi-VN')}</b><span>thẻ đã thuộc</span></div><div><b>${todayN}</b><span>thẻ cần ôn hôm nay</span></div></div>
+  ${installCard()}${(() => { const l = lastPlace(); return l ? `<a class="panel" href="#${l.r}" style="display:flex;align-items:center;gap:10px;margin-bottom:12px;text-decoration:none"><span style="font-size:22px">▶</span><span style="flex:1;min-width:0"><b>Tiếp tục chỗ đang học</b><span class="small muted" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.t)}</span></span></a>` : ''; })()}
   ${smartHome()}
   <h3>Nền tảng</h3>
   <div class="mods">
