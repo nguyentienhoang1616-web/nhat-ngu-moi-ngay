@@ -1,4 +1,4 @@
-const C = 'nhat-ngu-fc6899bc8b';
+const C = 'nhat-ngu-b54d38af6a';
 const FILES = ['./', 'index.html', 'am.json', 'vd.json', 'net.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
