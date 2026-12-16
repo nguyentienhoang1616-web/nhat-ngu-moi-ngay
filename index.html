@@ -536,6 +536,11 @@ a,button,.opt,.mod,label{touch-action:manipulation;-webkit-tap-highlight-color:t
 .hc-t.nw{border-color:var(--accent,#c2410c)}.hc-t.ok{opacity:.8}.hc-t.part{background:transparent;border-style:dashed;cursor:default}.hc-t.unk{background:transparent;cursor:default;opacity:.85}.hc-t.raw{border:none;background:none;padding:5px 2px;cursor:default}
 .flbtns{grid-template-columns:repeat(3,minmax(0,1fr))}.flbtns button{overflow:hidden;text-overflow:ellipsis}
 .flnav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.flnav .flprev{padding:10px;font-size:15px}.flnav .flnext{border-color:var(--gold);color:var(--gold)}
+.tc-box{max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:4px}
+.tc-me{align-self:flex-end;max-width:85%;background:var(--surface);border:1px solid var(--gold);border-radius:14px 14px 4px 14px;padding:8px 12px}
+.tc-ai{align-self:flex-start;max-width:92%;background:var(--surface);border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:8px 12px}
+.tc-fix{align-self:flex-end;max-width:92%;border-left:3px solid var(--again);padding:4px 10px;background:color-mix(in srgb,var(--again) 8%,transparent);border-radius:8px}
+.tc-sg{margin-top:6px}.tc-sg .chip{text-align:left;white-space:normal}
 </style>
 
 <div class="app">
@@ -1252,6 +1257,66 @@ views['muon-noi'].after = () => {
   if (vstate.mnQ) { $('#mnOut').innerHTML = '<div class="empty">⏳ Đang tìm…</div>'; setTimeout(mnRender, 30); } else mnRender();
 };
 
+/* ---- Nói chuyện tự do với AI (16/12): mic tiếng Nhật (kể cả ghép từ sai ngữ pháp) → Claude hiểu ý, sửa câu, trả lời, gợi ý câu tiếp. Chỉ chạy trong bản Claude (sample) ---- */
+let AI = null;
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('sample').then(s => { AI = s; if (location.hash === '#tro-chuyen') route(); }).catch(() => {});
+const TC_URL = 'https://claude.ai/artifact/HqHKeSNhigdNUDLiaoGYPQ';
+let TC = (() => { try { return JSON.parse(localStorage.getItem('nnmn-tc') || '[]'); } catch (e) { return []; } })(), tcBusy = false;
+const tcSave = () => { try { localStorage.setItem('nnmn-tc', JSON.stringify(TC.slice(-40))); } catch (e) {} };
+const tcJson = s2 => { const m = String(s2 || '').match(/\{[\s\S]*\}/); if (!m) return null; try { return JSON.parse(m[0]); } catch (e) { return null; } };
+function tcPrompt(kind, text){
+  const lv = vstate.tcLv || 'N5';
+  return `Bạn là người bạn Nhật thân thiện sống ở Osaka, đang nói chuyện với một người Việt sống và đi làm ở Osaka, học tiếng Nhật từ đầu. Người học chỉ NÓI qua mic: chữ bạn nhận là kết quả nhận giọng nói nên có thể sai chữ đồng âm, thiếu trợ từ, chỉ ghép các từ vựng lại mà không đúng ngữ pháp, lẫn tiếng Việt hoặc tiếng Anh. Hãy đoán đúng ý họ muốn nói và nói chuyện tiếp thật tự nhiên. Mọi chủ đề đều được. Câu trả lời bằng tiếng Nhật trình độ ${lv}, ngắn 1–3 câu, thường kết thúc bằng một câu hỏi để câu chuyện tiếp tục. Nghĩa tiếng Việt phải tự nhiên như người Việt nói, không dịch máy.
+${kind === 'start' ? 'Hãy mở đầu một chủ đề mới gần gũi (công việc, nhà ở, đồ ăn, đi lại, cuối tuần, Osaka…). Để "hieu", "sua", "loi" rỗng.' : kind === 'vi' ? `Người học nói TIẾNG VIỆT: "${text}". Hãy dạy cách nói ý đó bằng tiếng Nhật tự nhiên trong "sua" (đúng trình độ ${lv}), "loi" giải thích ngắn cách nói, rồi trả lời tiếp như đang trò chuyện.` : `Người học vừa nói: "${text}".`}
+Chỉ trả về một JSON, không thêm chữ nào khác:
+{"hieu":"ý người học muốn nói (tiếng Việt)","dung":true nếu câu của họ đã tự nhiên và đúng,"sua":"câu tiếng Nhật tự nhiên họ nên nói (giữ ý)","sua_kana":"cách đọc hiragana","loi":"giải thích lỗi ngắn gọn bằng tiếng Việt (rỗng nếu đúng)","tl":"câu trả lời của bạn bằng tiếng Nhật","tl_kana":"cách đọc hiragana","tl_vi":"nghĩa tiếng Việt","goi_y":[{"jp":"câu người học có thể nói tiếp","kana":"","vi":""},{"jp":"","kana":"","vi":""}]}`;
+}
+async function tcSend(kind, text){
+  if (!AI || tcBusy) return; tcBusy = true;
+  if (kind !== 'start') TC.push({u:text, vi:kind === 'vi'}); TC.push({a:null}); tcDraw();
+  const hist = []; TC.slice(-14, -1).forEach(m => { if (m.u) hist.push({role:'user', content:m.u}); else if (m.a && m.a.tl) hist.push({role:'assistant', content:m.a.tl}); });
+  while (hist.length && hist[0].role !== 'user') hist.shift();
+  const msgs = hist.filter((m, i) => !i || m.role !== hist[i - 1].role).concat([{role:'user', content:tcPrompt(kind, text)}]);
+  const fixed = msgs.filter((m, i) => !(m.role === 'user' && msgs[i + 1] && msgs[i + 1].role === 'user'));
+  let r = null;
+  try { const res = await AI(fixed, {cache:false}); r = tcJson(res.text); }
+  catch (e) { r = {err:e && e.code === 'not_granted' ? 'Bạn chưa cho phép app hỏi Claude. Bấm lại 🎤 để cho phép.' : e && e.code === 'rate_limited' ? 'Claude đang bận, đợi chút rồi nói lại nhé.' : 'Không kết nối được Claude — thử lại.'}; }
+  TC[TC.length - 1] = {a:r || {err:'Claude trả lời chưa đúng dạng — nói lại nhé.'}};
+  tcBusy = false; tcSave(); tcDraw();
+  if (r && r.tl) say(r.tl);
+}
+function tcDraw(){
+  const box = $('#tcBox'); if (!box) return;
+  box.innerHTML = TC.length ? TC.map((m, i) => {
+    if (m.u) return `<div class="tc-me"><div>${m.vi ? '🇻🇳 ' : ''}<span class="${m.vi ? '' : 'jp'}">${esc(m.u)}</span></div></div>`;
+    const a = m.a; if (!a) return '<div class="tc-ai"><div class="muted">Claude đang nghĩ…</div></div>';
+    if (a.err) return `<div class="tc-ai"><div style="color:var(--again)">${esc(a.err)}</div></div>`;
+    const fix = a.sua && (a.dung === false || TC[i - 1]?.vi) ? `<div class="tc-fix"><div class="small muted">${a.hieu ? 'Bạn muốn nói: ' + esc(a.hieu) : ''}</div><div><span class="small">✏️ Nên nói:</span> <span class="jp" style="font-size:18px">${esc(a.sua)}</span> ${sayBtn(a.sua)}</div><div class="small jp muted">${esc(a.sua_kana || '')}</div>${a.loi ? `<div class="small">${esc(a.loi)}</div>` : ''}</div>` : a.dung ? '<div class="small" style="color:var(--good)">✓ Câu bạn nói đúng và tự nhiên!</div>' : '';
+    return `${fix}<div class="tc-ai"><div class="jp" style="font-size:19px">${esc(a.tl || '')} ${sayBtn(a.tl || '')}</div><div class="small jp muted">${esc(a.tl_kana || '')}</div><div class="small">${esc(a.tl_vi || '')}</div>${(a.goi_y || []).length && i === TC.length - 1 ? `<div class="small muted" style="margin-top:8px">Gợi ý trả lời (bấm 🔊 nghe rồi tự nói, hoặc bấm câu để dùng):</div>${a.goi_y.filter(g => g && g.jp).map(g => `<div class="tc-sg"><button class="chip" data-tcu="${esc(g.jp)}"><span class="jp">${esc(g.jp)}</span></button> ${sayBtn(g.jp)}<div class="small muted">${esc(g.vi || '')}</div></div>`).join('')}` : ''}</div>`;
+  }).join('') : '<div class="empty">Bấm 🎤 rồi nói tiếng Nhật — nói sai, thiếu trợ từ hay chỉ ghép từ cũng được, Claude vẫn hiểu và sửa giúp. Hoặc bấm “Chủ đề mới” để Claude bắt chuyện trước.</div>';
+  box.querySelectorAll('[data-say]').forEach(b => b.onclick = () => say(b.dataset.say));
+  box.querySelectorAll('[data-tcu]').forEach(b => b.onclick = () => tcSend('jp', b.dataset.tcu));
+  box.scrollTop = box.scrollHeight;
+}
+views['tro-chuyen'] = () => {
+  const lv = vstate.tcLv || 'N5';
+  if (!AI) return `<h2>Nói chuyện tự do với AI</h2><p class="sub">Nói chuyện mọi chủ đề bằng giọng nói. Claude hiểu cả khi bạn chỉ ghép từ, sửa câu cho bạn và trả lời.</p>
+  <div class="panel">Tính năng này cần trí tuệ nhân tạo Claude nên chỉ chạy trong <b>bản Claude</b> của app (cần mạng). Bản cài trên điện thoại học offline không có AI.<div class="row" style="margin-top:10px"><a class="btn pri" href="${TC_URL}" target="_blank" rel="noopener">Mở bản Claude</a></div></div>
+  <p class="small muted" style="margin-top:10px">Không có mạng thì luyện nói với: <a href="#muon-noi">Muốn nói gì?</a> · <a href="#kaiwa">Kaiwa thực tế</a></p>`;
+  return `<h2>Nói chuyện tự do với AI</h2><p class="sub">Nói gì cũng được. Claude đoán đúng ý (kể cả khi bạn chỉ ghép từ), chỉ cho câu đúng, rồi trả lời bằng tiếng Nhật ${lv}.</p>
+  <div class="chips">${LV_V.map(l => `<button class="chip ${l === lv ? 'on' : ''}" data-tcl="${l}">${l}</button>`).join('')}</div>
+  <div id="tcBox" class="tc-box"></div><div id="tcLive" class="small muted" style="min-height:1.4em;margin:6px 0"></div>
+  <div class="row" style="flex-wrap:nowrap"><button class="btn pri" id="tcMic" style="flex:2;font-size:18px">🎤 Nói tiếng Nhật</button><button class="btn" id="tcVi" style="flex:1">🇻🇳 Nói tiếng Việt</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn ghost" id="tcNew">💬 Chủ đề mới</button><button class="btn ghost" id="tcClr">🗑 Xoá cuộc trò chuyện</button></div>`;
+};
+views['tro-chuyen'].after = () => {
+  document.querySelectorAll('[data-tcl]').forEach(b => b.onclick = () => { vstate.tcLv = b.dataset.tcl; saveUi(); route(); });
+  if (!AI) return; tcDraw();
+  $('#tcMic').onclick = () => micToggle($('#tcMic'), $('#tcLive'), t => { t = (t || '').trim(); if (t) tcSend('jp', t); }, '');
+  $('#tcVi').onclick = () => viMic($('#tcVi'), $('#tcLive'), t => { t = (t || '').trim(); if (t) tcSend('vi', t); });
+  $('#tcNew').onclick = () => tcSend('start', '');
+  $('#tcClr').onclick = () => { TC = []; tcSave(); tcDraw(); };
+};
 /* ---- Cài đặt ---- */
 let resetArmed = false;
 views['cai-dat'] = () => { const s = ST(); return `<h2>Cài đặt</h2>${offPanel()}
@@ -3032,6 +3097,7 @@ views['hoc'] = () => {
   <h3>Trợ lý thông minh</h3>
   <div class="mods">
     ${mod('#hieu-cau', '📷', 'Hiểu câu Nhật', 'Chụp ảnh · dán · nói → nghĩa từng từ')}
+    ${mod('#tro-chuyen', '🤖', 'Nói chuyện tự do với AI', 'Nói gì cũng được · AI hiểu, sửa câu, trả lời')}
     ${mod('#muon-noi', '🗣️', 'Muốn nói gì?', 'Nói tiếng Việt → câu tiếng Nhật')}
     ${mod('#tra-cuu', '🔍', 'Tra cứu', 'Nhật ⇄ Việt · nói để tra')}
   </div>
