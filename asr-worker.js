@@ -24,7 +24,7 @@ self.onmessage = async e => {
   if (m.type === 'load') {
     try {
       const t = await lib();
-      const key = m.model + '|' + (m.mob ? 'm' : 'd');
+      const key = m.model + '|' + (m.mob ? 'm' : 'd') + '|' + (m.enc || '');
       if (P && KEY === key) { self.postMessage({type:'ready', dev:P._dev}); return; }
       if (P) { try { await P.dispose(); } catch (er) {} P = null; }
       let n = 0;
@@ -36,7 +36,7 @@ self.onmessage = async e => {
       if (!m.mob && self.navigator.gpu) { // máy tính có card đồ hoạ: nhanh hơn
         try { const ad = await self.navigator.gpu.requestAdapter(); if (ad) { P = await t.pipeline('automatic-speech-recognition', m.model, {device:'webgpu', dtype:{encoder_model:'fp32', decoder_model_merged:'q4'}, progress_callback:prog}); dev = 'webgpu'; } } catch (er) { P = null; }
       }
-      if (!P) { n = 0; P = await t.pipeline('automatic-speech-recognition', m.model, {device:'wasm', dtype:'q8', progress_callback:prog}); }
+      if (!P) { n = 0; P = await t.pipeline('automatic-speech-recognition', m.model, {device:'wasm', dtype:m.enc === 'fp32' ? {encoder_model:'fp32', decoder_model_merged:'q8'} : 'q8', progress_callback:prog}); }
       P._dev = dev; KEY = key;
       try { await P(new Float32Array(16000), {language:'japanese', task:'transcribe', max_new_tokens:4}); } catch (er) {} // khởi động trước cho lần nói đầu nhanh
       self.postMessage({type:'ready', dev});

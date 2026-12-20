@@ -137,6 +137,7 @@ h3{font-size:16px;margin:18px 0 8px}
 .wmsg{text-align:center;min-height:22px;font-size:14px;font-weight:600;margin-top:8px}
 .mic{display:grid;place-items:center;margin:14px auto 6px;width:96px;height:96px;border-radius:50%;border:none;background:var(--shu);color:#fff;font-size:38px;cursor:pointer;box-shadow:0 6px 18px rgba(184,64,46,.35)}
 .mic.on{animation:micp 1.1s ease-in-out infinite}
+.mlv{height:6px;border-radius:3px;background:var(--line);margin:8px auto 0;max-width:220px;overflow:hidden}.mlv i{display:block;height:100%;width:0;background:var(--good);transition:width .08s}
 @keyframes micp{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 @media (prefers-reduced-motion: reduce){.mic.on{animation:none;outline:4px solid var(--shu);outline-offset:4px}}
 .spjp{font-family:var(--f-jp);font-size:24px;font-weight:600;line-height:1.4;text-align:center}
@@ -1016,13 +1017,7 @@ views['tra-cuu'].after = () => { const q = $('#q'); q.oninput = () => { vstate.q
   if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => q.focus(), 50); // điện thoại: không bật bàn phím, dùng nút nói
   const put = txt => { txt = (txt || '').replace(/[。、．.,!?！？「」]/g, ' ').trim(); if (!txt) return; q.value = txt; q.oninput(); $('#qLive').textContent = '🔎 ' + txt; };
   $('#qMicJ').onclick = () => micToggle($('#qMicJ'), $('#qLive'), put, '');
-  $('#qMicV').onclick = () => { const b = $('#qMicV'), live = $('#qLive');
-    if (SR && navigator.onLine) { // có mạng: bộ nghe tiếng Việt của điện thoại (nhanh, chuẩn)
-      stopRecog(); const r = new SR(); recog = r; r.lang = 'vi-VN'; r.interimResults = true; r.maxAlternatives = 1; b.classList.add('on'); live.textContent = '🎙️ Đang nghe… nói tiếng Việt';
-      r.onresult = e => { const s = [...e.results].map(x => x[0].transcript).join(''); live.textContent = '🎙️ ' + s; if (e.results[e.results.length - 1].isFinal) put(s); };
-      r.onerror = () => { live.textContent = 'Không nghe rõ — bấm 🎤 nói lại.'; }; r.onend = () => { b.classList.remove('on'); if (recog === r) recog = null; }; try { r.start(); } catch (e) {} return; }
-    whToggle(b, live, put, ''); // mất mạng: bộ nghe AI trên máy, chế độ tiếng Việt
-  }; };
+  $('#qMicV').onclick = () => viMic($('#qMicV'), $('#qLive'), put); }; // có mạng: bộ nghe tiếng Việt của điện thoại; mất mạng / bộ đó hỏng: bộ nghe AI trong máy
 const ROC = new Map();
 const roOf = x => { let r = ROC.get(x.id); if (r === undefined) { r = romaji(x.r).replace(/[\s']/g, ''); ROC.set(x.id, r); } return r; };
 /* tra tiếng Việt: khớp NGUYÊN TỪ (không khớp nửa chữ: "ăn" không ra "anh", "mua" có dấu không ra "mưa"),
@@ -1274,9 +1269,9 @@ function viFind(q){
   return {sent, words:words.sort((a, b) => a[0] - b[0]).map(w => w[1]).slice(0, 8)};
 }
 function viMic(btn, live, put){
-  if (SR && navigator.onLine) { stopRecog(); const r = new SR(); recog = r; r.lang = 'vi-VN'; r.interimResults = true; r.maxAlternatives = 1; btn.classList.add('on'); live.textContent = '🎙️ Đang nghe… nói tiếng Việt';
+  if (SR && navigator.onLine && !SR_BAD) { stopRecog(); const r = new SR(); recog = r; r.lang = 'vi-VN'; r.interimResults = true; r.maxAlternatives = 1; btn.classList.add('on'); live.textContent = '🎙️ Đang nghe… nói tiếng Việt';
     r.onresult = e => { const s = [...e.results].map(x => x[0].transcript).join(''); live.textContent = '🎙️ ' + s; if (e.results[e.results.length - 1].isFinal) put(s); };
-    r.onerror = () => { live.textContent = 'Không nghe rõ — bấm 🎤 nói lại.'; }; r.onend = () => { btn.classList.remove('on'); if (recog === r) recog = null; }; try { r.start(); } catch (e) {} return; }
+    r.onerror = e => { live.textContent = srBad(e) ? SRBAD_TX : 'Không nghe rõ — bấm 🎤 nói lại.'; }; r.onend = () => { btn.classList.remove('on'); if (recog === r) recog = null; }; try { r.start(); } catch (e) {} return; }
   btn.dataset.lang = 'vietnamese'; whToggle(btn, live, put, '');
 }
 views['muon-noi'] = () => `<h2>Muốn nói gì?</h2><p class="sub">Bấm 🎤 rồi nói bằng tiếng Việt điều bạn muốn nói. App tìm câu tiếng Nhật người Nhật hay dùng — nghe, rồi nói thử để app chấm.</p>
@@ -2638,7 +2633,7 @@ function rvAsk(d, i, done){
   $('#sFoot').innerHTML = `<div class="rvask"><div class="small muted">${mic ? 'Đến lượt bạn — <b style="color:var(--ink)">tự nghĩ câu trả lời</b> rồi bấm 🎤 nói bằng tiếng Nhật' : 'Đến lượt bạn — ý cần nói: <b style="color:var(--ink)">' + esc(l[4]) + '</b>'}</div>
     ${mic ? `<div style="text-align:center;margin-top:8px"><button class="mic" id="rvMic" aria-label="Bấm để nói">🎤</button></div>` : ''}
     <div class="rvopts" ${mic ? 'hidden' : ''}>${opts.map((o, k) => `<button class="gmopt jp" data-k="${k}" style="text-align:left;font-size:16px">${esc(o[2])}</button>`).join('')}</div>
-    <div class="row" style="justify-content:center;margin-top:8px">${!mic && SR ? '<button class="btn" id="rvMic">🎤 Nói câu trả lời</button>' : ''}<button class="btn gmhintb" id="rvHint">💡 ${mic ? 'Bí quá? Gợi ý' : 'Gợi ý'}</button>${mic ? '<button class="btn" id="rvSkip">Bỏ qua</button>' : ''}</div><div class="small muted" id="rvLive" style="text-align:center"></div></div>`;
+    <div class="row" style="justify-content:center;margin-top:8px">${!mic && MIC_OK ? '<button class="btn" id="rvMic">🎤 Nói câu trả lời</button>' : ''}<button class="btn gmhintb" id="rvHint">💡 ${mic ? 'Bí quá? Gợi ý' : 'Gợi ý'}</button>${mic ? '<button class="btn" id="rvSkip">Bỏ qua</button>' : ''}</div><div class="small muted" id="rvLive" style="text-align:center"></div></div>`;
   if ($('#rvSkip')) $('#rvSkip').onclick = () => finish(false, 'bo');
   $('#sFoot').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { if (fin) return; const ok = opts[+b.dataset.k] === l;
     if (ok) { b.classList.add('ok'); finish(!tried, 'chon'); } else { tried = true; b.classList.add('no'); b.disabled = true; sfx('no'); } });
@@ -3432,6 +3427,11 @@ views['chu-de'].after = () => {
 
 /* ================= Luyện nói (nhận giọng nói của trình duyệt, miễn phí) ================= */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let SR_BAD = false; // micro nhanh của máy không chạy (iPhone tắt Siri / app cài màn hình chính, mất dịch vụ) → tự dùng bộ nghe AI trong máy
+const SRBAD_TX = 'Micro nhanh không chạy trên máy này — đã chuyển sang bộ nghe AI trong máy. Bấm 🎤 nói lại.';
+let SR_EMPTY = 0;
+function srEmpty(got){ if (got) { SR_EMPTY = 0; return false; } if (++SR_EMPTY >= 2 && AI_CAN) { SR_BAD = true; return true; } return false; } // iPhone: micro nhanh trong app cài màn hình chính hay im lặng kết thúc, không báo lỗi
+function srBad(e){ if (AI_CAN && ['service-not-allowed', 'network', 'language-not-supported'].includes(e && e.error)) { SR_BAD = true; return true; } return false; }
 function spItem(id){
   if (id.startsWith('ex:')) { const x = BY.get(id.slice(3)); return {id, jp:x.vd, kana:x.vdk || x.vd, vi:x.vdv, ro:romaji(x.vdk || x.vd)}; }
   const x = BY.get(id), d = deckOf(id);
@@ -3495,9 +3495,10 @@ function ro2kana(s){ // romaji gõ tay → hiragana (Hepburn cơ bản)
 /* ===== Bộ nghe AI (Whisper chạy ngay trên máy, transformers.js) — chuẩn hơn bộ nghe của trình duyệt với giọng người nước ngoài ===== */
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const IS_MOB = IS_IOS || /Android|Mobi/i.test(navigator.userAgent);
-const AI_CAN = !!(navigator.mediaDevices && window.MediaRecorder && window.Worker && 'caches' in window && /^https?:$/.test(location.protocol)) && !(window.claude && typeof window.claude.use === 'function'); // bộ nghe AI chạy ở luồng riêng (asr-worker.js) — bản Claude (artifact) không có file này
+const WASM_SIMD = (() => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } })(); // bộ nghe AI cần WebAssembly SIMD (iPhone iOS 16.4 trở lên)
+const AI_CAN = !!(navigator.mediaDevices && WASM_SIMD && window.Worker && 'caches' in window && /^https?:$/.test(location.protocol)) && !(window.claude && typeof window.claude.use === 'function'); // bộ nghe AI chạy ở luồng riêng (asr-worker.js) — bản Claude (artifact) không có file này
 const MIC_OK = !!SR || AI_CAN;
-const asrAI = () => AI_CAN && !ST().whOff && (ST().asr !== 'nhanh' || !navigator.onLine || !SR); // mất mạng: micro nhanh (cần mạng) không chạy → dùng bộ nghe AI trong máy
+const asrAI = () => AI_CAN && (!SR || SR_BAD || (!ST().whOff && (ST().asr !== 'nhanh' || !navigator.onLine))); // máy không có micro nhanh → luôn dùng bộ nghe AI (trước đây tắt AI trên máy đó là micro chết hẳn) // mất mạng: micro nhanh (cần mạng) không chạy → dùng bộ nghe AI trong máy
 const SR_NAME = IS_IOS ? 'Apple' : 'Google';
 const WHQ = {nho:['whisper-tiny', 'Nhẹ · 40MB', 40], vua:['whisper-base', 'Chuẩn · 75MB', 75], cao:['whisper-small', 'Rất chuẩn · 240MB', 240]};
 const whQ = () => WHQ[ST().whq] ? ST().whq : 'vua';
@@ -3506,7 +3507,11 @@ const WH_CB = new Map();
 function whGuard(o){ try { if (o) localStorage.setItem('nnmn-whtry', JSON.stringify(o)); else localStorage.removeItem('nnmn-whtry'); } catch (e) {} }
 (() => { // chốt chống sập: lần trước trang tắt ngang lúc bộ nghe AI đang khởi động / đang nghe (máy hết bộ nhớ) → tự hạ xuống bản nhẹ hơn, không sập lặp lại
   try { const g = JSON.parse(localStorage.getItem('nnmn-whtry') || 'null'); whGuard(null);
-    if (g && !g.dl) { const st = ST(); WH_CRASH = g.q || 'vua'; if (g.q === 'cao') st.whq = 'vua'; else if (g.q === 'vua') st.whq = 'nho'; else { st.whOff = 1; if (SR) st.asr = 'nhanh'; } save(); } } catch (e) {}
+    const st = ST();
+    if (!st.mig2012) { st.mig2012 = 1; if (st.whq === 'nho' && !st.whqUser) delete st.whq; if (st.whOff && !st.whOffUser) st.whOff = 0; if (st.asr === 'nhanh' && !st.asrUser) delete st.asr; save(); } // lỗi thu âm cũ từng tự chuyển sang micro nhanh // 20/12: trước đây sập 1 lần là tự hạ xuống bộ Nhẹ / tắt AI → nghe tiếng Nhật rất kém; trả lại bộ Chuẩn
+    if (g && !g.dl) { const n = (+localStorage.getItem('nnmn-whcrash') || 0) + 1; localStorage.setItem('nnmn-whcrash', n);
+      if (n >= 2) { localStorage.removeItem('nnmn-whcrash'); WH_CRASH = g.q || 'vua'; if (g.q === 'cao') st.whq = 'vua'; else { st.whOff = 1; if (SR) st.asr = 'nhanh'; else if (g.q === 'vua') { st.whOff = 0; st.whq = 'nho'; } } save(); } } // sập 2 lần liền mới hạ (1 lần có thể do iPhone tự đóng trang chạy nền)
+    else if (g === null) localStorage.removeItem('nnmn-whcrash'); } catch (e) {}
 })();
 addEventListener('pagehide', () => whGuard(null)); // tải lại / tự cập nhật / đóng trang bình thường ≠ sập máy
 async function whCached(){ // bộ nghe AI (cỡ đang chọn) đã nằm trong máy chưa
@@ -3526,8 +3531,8 @@ function asrChips(){
 }
 function asrChipsAfter(){ // không tự tải khi mở trang (tự tải từng làm iPhone sập lặp lại) — chỉ tải khi bấm 🎤 hoặc nút Tải
   if (asrAI() && !WH && WH_HAS === null) whCached().then(h => { WH_HAS = h; const p = document.querySelector('.whst'); if (h && p && !WREC) { p.textContent = WH_READY_TX; const b = document.querySelector('[data-whget]'); if (b) b.remove(); } });
-  document.querySelectorAll('[data-asr]').forEach(b => b.onclick = () => { ST().asr = b.dataset.asr; if (b.dataset.asr === 'ai') { ST().whOff = 0; WH_CRASH = ''; } save(); route(); });
-  document.querySelectorAll('[data-whq]').forEach(b => b.onclick = () => { if (whQ() === b.dataset.whq) return; ST().whq = b.dataset.whq; WH_CRASH = ''; save(); whReset(); WH_HAS = null; toast(b.dataset.whq === 'cao' ? 'Rất chuẩn: lần đầu tải ~240MB (dùng Wi-Fi). iPhone / máy yếu dễ quá tải — nên dùng bản Chuẩn' : 'Đã đổi bộ nghe'); route(); });
+  document.querySelectorAll('[data-asr]').forEach(b => b.onclick = () => { ST().asr = b.dataset.asr; ST().asrUser = 1; if (b.dataset.asr === 'ai') { ST().whOff = 0; WH_CRASH = ''; } save(); route(); });
+  document.querySelectorAll('[data-whq]').forEach(b => b.onclick = () => { if (whQ() === b.dataset.whq) return; ST().whq = b.dataset.whq; ST().whqUser = 1; WH_CRASH = ''; save(); whReset(); WH_HAS = null; toast(b.dataset.whq === 'cao' ? 'Rất chuẩn: lần đầu tải ~240MB (dùng Wi-Fi). iPhone / máy yếu dễ quá tải — nên dùng bản Chuẩn' : 'Đã đổi bộ nghe'); route(); });
   document.querySelectorAll('[data-whget]').forEach(b => b.onclick = () => { b.disabled = true; const p = document.querySelector('.whst'); WH_LIVE = p; whLoad(p).then(() => { if (p && p.isConnected) p.textContent = '✅ Bộ nghe AI đã sẵn sàng — nói được cả khi không có mạng.'; b.remove(); }).catch(e => { b.disabled = false; if (p && p.isConnected) p.textContent = whErrText(e); }); });
 }
 function whErrText(e){ return !navigator.onLine ? '📴 Đang mất mạng và bộ nghe AI chưa có trong máy. Có Wi-Fi thì tải 1 lần — từ đó nói không cần mạng.' : 'Chưa tải được bộ nghe AI (mạng yếu hoặc máy thiếu bộ nhớ). Thử lại khi có Wi-Fi, hoặc chọn bản Nhẹ.'; }
@@ -3556,50 +3561,118 @@ function whLoad(live){
   }).catch(e => { if (WHP === p) WHP = null; throw e; });
   return p;
 }
+/* Thu âm cho bộ nghe AI — lấy THẲNG tiếng thô (PCM) từ micro qua Web Audio, không qua file nén:
+   iPhone ghi MediaRecorder ra mp4, giải nén lại (decodeAudioData) hay lỗi → trước đây "không bắt được chữ" dù nói rõ.
+   MediaRecorder chỉ còn là đường dự phòng khi Web Audio không thu được tiếng. */
+function whResample(x, sr){ // đổi tần số về 16000 Hz (lọc trung bình chống răng cưa)
+  if (sr === 16000) return x;
+  const k = sr / 16000, n = Math.floor(x.length / k), o = new Float32Array(n), w = Math.max(1, Math.round(k));
+  for (let i = 0; i < n; i++) { const c = Math.floor(i * k); let s = 0, m = 0; for (let j = c; j < c + w && j < x.length; j++) { s += x[j]; m++; } o[i] = m ? s / m : 0; }
+  return o;
+}
+async function whTo16k(x, sr){
+  try { const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, Math.ceil(x.length * 16000 / sr), 16000), b = off.createBuffer(1, x.length, sr); b.getChannelData(0).set(x); const s = off.createBufferSource(); s.buffer = b; s.connect(off.destination); s.start(); const r = (await off.startRendering()).getChannelData(0); if (r.length) return r; } catch (e) {}
+  return whResample(x, sr); // máy cũ không nhận 16000 Hz → tự đổi
+}
+function whTrim(pcm){ // cắt khoảng lặng đầu/cuối theo năng lượng từng khung 20ms (không theo 1 mẫu to nhất: tiếng chạm màn hình từng làm cắt mất cả câu)
+  const F = 320, nf = Math.floor(pcm.length / F); if (nf < 10) return pcm;
+  const e = new Float32Array(nf); for (let f = 0; f < nf; f++) { let s = 0; for (let i = f * F; i < f * F + F; i++) s += pcm[i] * pcm[i]; e[f] = Math.sqrt(s / F); }
+  const srt = Array.from(e).sort((a, b) => a - b), floor = srt[Math.floor(nf * 0.1)], hi = srt[Math.floor(nf * 0.95)];
+  const th = Math.max(0.003, floor * 2.5, hi * 0.06);
+  let a = 0, b = nf - 1; while (a < nf && e[a] < th) a++; while (b > a && e[b] < th) b--;
+  if (a >= b) return pcm;
+  return pcm.slice(Math.max(0, (a - 15) * F), Math.min(pcm.length, (b + 16) * F)); // chừa 0,3 giây hai đầu
+}
+function whMeter(live, msg){ live.innerHTML = '<div>' + msg + '</div><div class="mlv"><i></i></div><div class="small muted mlst"></div>'; WH_LIVE = live.querySelector('.mlst'); return live.querySelector('.mlv i'); } // dòng tải bộ nghe AI nằm riêng bên dưới, không đè chữ "Đang nghe"
 async function whToggle(btn, live, onText, expect){
   if (WREC) { try { WREC.stop(); } catch (e) {} return; }
-  if (WH_ASK) return; // đang chờ quyền micro: bấm 🎤 lần 2 không mở thêm bộ ghi
+  if (WH_ASK) return; // đang mở micro: bấm 🎤 lần 2 không mở thêm bộ ghi
   try { speechSynthesis.cancel(); } catch (e) {} if (window.AU_EL) AU_EL.pause();
-  let ac2 = null; try { ac2 = new (window.AudioContext || window.webkitAudioContext)(); if (ac2.resume) ac2.resume().catch(() => {}); } catch (e) { ac2 = null; } // tạo ngay trong cú chạm: iPhone không cho chạy AudioContext tạo sau khi chờ quyền micro → không tự dừng được
-  const ask = WH_ASK = {stop:false}, acClose = () => { try { ac2 && ac2.close && ac2.close(); } catch (e) {} };
+  const AC = window.AudioContext || window.webkitAudioContext, closeAc = a => { try { a && a.close && a.close(); } catch (e) {} };
+  const sessAuto = () => { try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) {} }; // iPhone: trả loa ngoài cho giọng mẫu (không bị nhỏ như loa nghe gọi)
+  let ac0 = null; try { ac0 = new AC(); if (ac0.resume) ac0.resume().catch(() => {}); } catch (e) { ac0 = null; } // tạo sẵn trong cú chạm — chỉ dùng khi bộ tạo sau không chạy
+  try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {}
+  const ask = WH_ASK = {stop:false};
+  const gone = () => ask.stop || !btn.isConnected || !!btn.closest('[hidden]');
   let stream; try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1}}); }
-  catch (e) { if (WH_ASK === ask) WH_ASK = null; acClose(); if (!ask.stop) live.innerHTML = 'Chưa cho phép micro. Bấm biểu tượng 🔒 / ⓘ cạnh địa chỉ web → <b>Micro → Cho phép</b>, rồi bấm 🎤 lại.'; return; }
-  if (WH_ASK === ask) WH_ASK = null;
-  if (ask.stop || !btn.isConnected || btn.closest('[hidden]')) { stream.getTracks().forEach(tr => tr.stop()); acClose(); return; } // đã rời màn / bỏ qua trong lúc chờ quyền micro → tắt micro ngay
-  WH_LIVE = live; whLoad(live).catch(() => {});
-  const rec = new MediaRecorder(stream), chunks = [], icon = btn.dataset.icon || btn.textContent; btn.dataset.icon = icon; WREC = rec;
-  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-  rec.onstop = async () => {
-    if (WREC === rec) WREC = null; stream.getTracks().forEach(tr => tr.stop()); btn.classList.remove('on'); btn.textContent = icon; WH_LIVE = live;
-    if (rec._cancel) { live.innerHTML = ''; return; } // thoát giữa chừng → bỏ, không chấm
+  catch (e) { if (WH_ASK === ask) WH_ASK = null; closeAc(ac0); sessAuto(); if (!ask.stop) live.innerHTML = 'Chưa cho phép micro. Bấm biểu tượng 🔒 / ⓘ / <b>aA</b> cạnh địa chỉ web → <b>Micro → Cho phép</b>, rồi bấm 🎤 lại.'; return; }
+  const bail = () => { if (WH_ASK === ask) WH_ASK = null; stream.getTracks().forEach(tr => tr.stop()); closeAc(ac0); closeAc(ac); sessAuto(); };
+  let ac = null;
+  if (gone()) return bail(); // đã rời màn trong lúc chờ quyền micro → tắt micro ngay
+  whLoad(live).catch(() => {});
+  // Web Audio tạo SAU khi micro đã mở (iPhone tạo trước thì có lúc thu toàn im lặng / méo tiếng); iPhone đổi chế độ âm thanh mất tới ~1 giây → chờ đủ
+  try { ac = new AC(); for (let k = 0; k < 6 && ac.state !== 'running'; k++) { if (ac.resume) ac.resume().catch(() => {}); await new Promise(r => setTimeout(r, 250)); if (gone()) break; } } catch (e) { closeAc(ac); ac = null; }
+  if (gone()) return bail();
+  if (!ac || ac.state !== 'running') { closeAc(ac); ac = ac0; ac0 = null; if (ac && ac.resume) ac.resume().catch(() => {}); } else { closeAc(ac0); ac0 = null; }
+  const parts = [], icon = btn.dataset.icon || btn.textContent; btn.dataset.icon = icon;
+  let sr = 48000, node = null, src = null, peakIn = 0, spoke = 0, quiet = 0, floor = 1, blocks = 0, done = false, bar = null, lastBlk = Date.now(), stall = false;
+  const t0 = Date.now(), expMs = expect ? spNorm(toKanaGuess(expect)).length * 110 : 0; // câu mẫu dài bao nhiêu (≈0,11 giây / chữ kana)
+  let rec = null; const chunks = [];
+  try { rec = new MediaRecorder(stream); rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); }; } catch (e) { rec = null; } // dự phòng
+  const W = {_cancel:false, stop:() => finish()}; WREC = W; if (WH_ASK === ask) WH_ASK = null; // giữ khoá tới khi bộ ghi đã đăng ký → chạm 2 lần không mở 2 micro
+  const vad = (d, ms) => { // tự dừng khi đã nói rồi im 2 giây (người mới học nói chậm, ngắt từng cụm)
+    let s = 0, pk = 0; for (let i = 0; i < d.length; i++) { const v = d[i]; s += v * v; if (v > pk) pk = v; else if (-v > pk) pk = -v; }
+    const rms = Math.sqrt(s / d.length); if (pk > peakIn) peakIn = pk; blocks++; lastBlk = Date.now();
+    if (blocks <= 4) floor = Math.min(floor, Math.max(rms, 0.0005)); else if (rms < floor * 1.5) floor = floor * 0.95 + rms * 0.05; // tiếng ồn nền của phòng
+    const th = Math.max(0.008, floor * 3);
+    if (rms > th) { spoke += ms; quiet = 0; } else if (spoke >= 250) quiet += ms;
+    if (bar) bar.style.width = Math.min(100, Math.round(rms / Math.max(th * 4, 0.05) * 100)) + '%';
+    if ((spoke >= 250 && quiet >= (spoke < expMs * 0.8 ? 3000 : 2000)) || Date.now() - t0 > 25000) finish(); // mới nói được một phần câu → chờ 3 giây cho nói tiếp
+  };
+  try {
+    sr = ac.sampleRate; src = ac.createMediaStreamSource(stream);
+    node = ac.createScriptProcessor(4096, 1, 1); const mute = ac.createGain(); mute.gain.value = 0;
+    node.onaudioprocess = e => { if (done) return; const d = e.inputBuffer.getChannelData(0); parts.push(new Float32Array(d)); vad(d, d.length / sr * 1000); };
+    src.connect(node); node.connect(mute); mute.connect(ac.destination);
+  } catch (e) { node = null; }
+  const safety = setInterval(() => { // Web Audio bị ngắt (Siri, cuộc gọi, đổi tai nghe) → thử bật lại; vẫn đứng thì dùng bản ghi dự phòng
+    if (done || WREC !== W) { clearInterval(safety); return; }
+    const idle = Date.now() - lastBlk;
+    if (node && idle > 1200 && ac && ac.resume) ac.resume().catch(() => {});
+    if (node && idle > 3000) { stall = true; if (bar) { const m = live.querySelector('.mlv'); if (m) m.remove(); bar = null; } }
+    if (Date.now() - t0 > 25000) finish();
+  }, 500);
+  async function fromChunks(){ // giải bản ghi dự phòng (MediaRecorder)
+    if (!chunks.length) return null;
+    try { const a2 = new AC(), dec = await a2.decodeAudioData(await new Blob(chunks, {type:(rec && rec.mimeType) || ''}).arrayBuffer()); closeAc(a2); return await whTo16k(dec.getChannelData(0), dec.sampleRate); } catch (e) { return null; }
+  }
+  const loudest = pcm => { let p = 0; for (let i = 0; i < pcm.length; i += 8) { const v = Math.abs(pcm[i]); if (v > p) p = v; } return p; };
+  const prep = pcm => { pcm = whTrim(pcm); const p = loudest(pcm); pcm = pcm.slice(); if (p > 0 && p < 0.5) { const g = Math.min(30, 0.6 / p); for (let i = 0; i < pcm.length; i++) pcm[i] *= g; } return pcm; }; // giọng nhỏ → khuếch đại; .slice(): mảng riêng để chuyển sang luồng bộ nghe
+  const clean = t => { t = String(t || '').trim(); if (/ご視聴|チャンネル登録|字幕/.test(t) && t.length < 30) t = ''; return t.replace(/(^|[^0-9０-９])([0-9０-９])(?![0-9０-９])/g, (m, a, d) => a + '〇一二三四五六七八九'[+d.normalize('NFKC')]); };
+  async function finish(){
+    if (done) return; done = true; clearInterval(safety);
+    if (WREC === W) WREC = null;
+    try { node && (node.onaudioprocess = null); src && src.disconnect(); node && node.disconnect(); } catch (e) {}
+    const recDone = rec && rec.state !== 'inactive' ? new Promise(r => { rec.onstop = r; try { rec.stop(); } catch (e) { r(); } }) : Promise.resolve();
+    await Promise.race([recDone, new Promise(r => setTimeout(r, 1500))]);
+    stream.getTracks().forEach(tr => tr.stop()); closeAc(ac); closeAc(ac0); sessAuto();
+    btn.classList.remove('on'); btn.textContent = icon; WH_LIVE = live;
+    if (W._cancel) { live.innerHTML = ''; return; } // thoát giữa chừng → bỏ, không chấm
     live.innerHTML = '🤖 AI đang nghe lại câu bạn nói…';
     let txt = '';
     try {
-      const ac = new (window.AudioContext || window.webkitAudioContext)(), dec = await ac.decodeAudioData(await new Blob(chunks).arrayBuffer()); ac.close && ac.close();
-      if (dec.duration < 0.4) { live.innerHTML = 'Ngắn quá — bấm 🎤, nói cả câu rồi mới bấm ⏹.'; return; }
-      let pcm; try { const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, Math.ceil(dec.duration * 16000), 16000), src = off.createBufferSource(); src.buffer = dec; src.connect(off.destination); src.start(); pcm = (await off.startRendering()).getChannelData(0); }
-      catch (e0) { const s0 = dec.getChannelData(0), k = dec.sampleRate / 16000, n = Math.floor(s0.length / k); pcm = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * k, j = Math.floor(x), f = x - j; pcm[i] = s0[j] * (1 - f) + (s0[j + 1] || 0) * f; } } // máy cũ không nhận 16000 Hz → tự đổi tần số
-      let peak = 0; for (let i = 0; i < pcm.length; i += 40) peak = Math.max(peak, Math.abs(pcm[i]));
-      if (peak < 0.02) { live.innerHTML = 'Không nghe thấy tiếng — nói to hơn, cầm điện thoại gần miệng.'; return; }
-      { const th = peak * 0.08; let a = 0, b = pcm.length - 1; while (a < b && Math.abs(pcm[a]) < th) a++; while (b > a && Math.abs(pcm[b]) < th) b--; pcm = pcm.slice(Math.max(0, a - 4000), Math.min(pcm.length, b + 4000)); } // cắt khoảng lặng đầu/cuối
+      let pcm = null, alt = false;
+      if (parts.length && peakIn > 0.004 && !stall) { const n = parts.reduce((s, p) => s + p.length, 0), all = new Float32Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } pcm = await whTo16k(all, sr); }
+      if (!pcm || loudest(pcm) < 0.004) { const b = await fromChunks(); if (b) { pcm = b; alt = true; } } // Web Audio không thu được / bị ngắt → bản ghi dự phòng
+      if (!pcm) { live.innerHTML = 'Micro không thu được tiếng. Tắt hẳn app (vuốt lên) rồi mở lại, bấm 🎤 nói lại.'; return; }
+      if (pcm.length < 16000 * 0.4) { live.innerHTML = 'Ngắn quá — bấm 🎤, nói cả câu rồi mới bấm ⏹.'; return; }
+      if (loudest(pcm) < 0.004) { live.innerHTML = 'Không nghe thấy tiếng — nói to hơn, cầm điện thoại gần miệng.'; return; }
       const asr = await whLoad(live); if (!document.body.contains(live)) return; live.innerHTML = '🤖 AI đang nghe lại câu bạn nói…';
-      txt = String(await asr.run(pcm, btn.dataset.lang || 'japanese') || '').trim();
-      if (/ご視聴|チャンネル登録|字幕/.test(txt) && dec.duration < 6) txt = '';
-      txt = txt.replace(/(^|[^0-9０-９])([0-9０-９])(?![0-9０-９])/g, (m, a, d) => a + '〇一二三四五六七八九'[+d.normalize('NFKC')]);
-    } catch (e) { if (!document.body.contains(live)) return; if (e && e.message === 'reset') { live.innerHTML = 'Đã đổi bộ nghe — bấm 🎤 nói lại.'; return; } if (SR && navigator.onLine) { ST().asr = 'nhanh'; save(); live.innerHTML = whErrText(e) + ' Đã chuyển sang micro nhanh (đổi lại ở mục “Cách nghe micro”) — bấm 🎤 nói lại.'; } else live.innerHTML = whErrText(e); return; }
+      txt = clean(await asr.run(prep(pcm), btn.dataset.lang || 'japanese'));
+      if (!txt && !alt && chunks.length) { const b = await fromChunks(); if (b && loudest(b) >= 0.004 && document.body.contains(live)) txt = clean(await asr.run(prep(b), btn.dataset.lang || 'japanese')); } // nghe lần 2 bằng bản ghi dự phòng
+    } catch (e) {
+      if (!document.body.contains(live)) return;
+      if (e && e.message === 'reset') { live.innerHTML = 'Đã đổi bộ nghe — bấm 🎤 nói lại.'; return; }
+      if (WH) { live.innerHTML = 'Chưa nghe được câu vừa rồi — bấm 🎤 nói lại.'; return; } // bộ nghe vẫn tốt: lỗi một lần, không đổi chế độ
+      if (SR && navigator.onLine && !SR_BAD) { ST().asr = 'nhanh'; save(); live.innerHTML = whErrText(e) + ' Đã chuyển sang micro nhanh (đổi lại ở mục “Cách nghe micro”) — bấm 🎤 nói lại.'; } else live.innerHTML = whErrText(e); return;
+    }
     if (!document.body.contains(live)) return; // người học đã rời màn hình này
-    if (txt) onText(txt); else live.innerHTML = 'Chưa nghe rõ — bấm 🎤 nói lại: nói <b>to, chậm, từng cụm</b>.';
-  };
-  rec.start(); btn.classList.add('on'); btn.textContent = '⏹';
-  live.innerHTML = '🎙 Đang nghe… nói <b>chậm, rõ, sát micro</b>. Ngừng nói 1 giây là tự dừng (hoặc bấm <b>⏹</b>)';
-  try { // tự dừng khi im lặng sau khi đã nói
-    if (!ac2) ac2 = new (window.AudioContext || window.webkitAudioContext)(); const an = ac2.createAnalyser(); if (ac2.resume) ac2.resume().catch(() => {}); an.fftSize = 1024; ac2.createMediaStreamSource(stream).connect(an);
-    const buf = new Float32Array(an.fftSize), t0 = Date.now(); let spoke = 0, quiet = 0;
-    const tick = setInterval(() => { if (WREC !== rec) { clearInterval(tick); ac2.close && ac2.close(); return; }
-      an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; const rms = Math.sqrt(s / buf.length);
-      if (rms > 0.03) { spoke += 100; quiet = 0; } else if (spoke >= 300) quiet += 100;
-      if ((spoke >= 300 && quiet >= 1100) || Date.now() - t0 > 20000) { clearInterval(tick); ac2.close && ac2.close(); try { rec.stop(); } catch (e) {} } }, 100);
-  } catch (e) { acClose(); }
+    if (txt) onText(txt); else live.innerHTML = 'Chưa nghe rõ — bấm 🎤 nói lại: nói <b>to, rõ</b>, cầm điện thoại cách miệng một gang tay.';
+  }
+  if (rec) try { rec.start(); } catch (e) {}
+  btn.classList.add('on'); btn.textContent = '⏹';
+  bar = whMeter(live, '🎙 Đang nghe… nói <b>rõ, sát micro</b>. Nói xong im 2 giây là tự dừng (hoặc bấm <b>⏹</b>)');
+  if (!node) { live.querySelector('.mlv').remove(); bar = null; live.firstChild.innerHTML = '🎙 Đang nghe… nói <b>rõ, sát micro</b>. Nói xong bấm <b>⏹</b>'; } // máy không đo được tiếng → không tự dừng
 }
 function micToggle(btn, live, onText, expect){
   if (asrAI() || WREC) return whToggle(btn, live, onText, expect);
@@ -3609,15 +3682,15 @@ function micToggle(btn, live, onText, expect){
   const pick = res => { let best = res[0].transcript, bs = -1; for (let i = 0; i < res.length; i++) { const s = res[i].transcript, sc = near(s) * 10 + (res[i].confidence || 0); if (sc > bs) { bs = sc; best = s; } } return best; };
   let done = '', fin = '', last = '', empty = 0, icon = btn.dataset.icon || btn.textContent; btn.dataset.icon = icon; const t0 = Date.now();
   const start = () => {
-    const r = new SR(); recog = r; r._btn = btn; r.lang = 'ja-JP'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5; fin = ''; last = '';
+    const r = new SR(); recog = r; r._btn = btn; r.lang = 'ja-JP'; r.continuous = !IS_IOS; r.interimResults = true; r.maxAlternatives = 5; fin = ''; last = '';
     r.onresult = e => { let f = '', im = ''; for (const res of e.results) { if (res.isFinal) f += pick(res); else im += res[0].transcript; } fin = f; last = f + im; empty = 0;
       live.innerHTML = `🎙 <span class="jp">${esc(done + f)}<span style="opacity:.55">${esc(im)}</span></span> · nói xong bấm ⏹`; };
-    r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { r._user = true; live.innerHTML = 'Chưa cho phép micro. Bấm biểu tượng 🔒 / ⓘ cạnh địa chỉ web → <b>Micro → Cho phép</b>, rồi bấm 🎤 lại.'; } };
+    r.onerror = e => { if (srBad(e)) { r._user = true; live.innerHTML = SRBAD_TX; return; } if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { r._user = true; live.innerHTML = 'Chưa cho phép micro. Bấm biểu tượng 🔒 / ⓘ cạnh địa chỉ web → <b>Micro → Cho phép</b>, rồi bấm 🎤 lại.'; } };
     r.onend = () => { if (recog !== r) { btn.classList.remove('on'); btn.textContent = icon; return; } if (!live.isConnected || live.closest('[hidden]')) { recog = null; return; } const got = (last.length >= fin.length ? last : fin).trim(); if (got) done += (done ? ' ' : '') + got; else empty++;
-      if (!r._user && empty < (done ? 1 : 3) && Date.now() - t0 < 60000) { try { start(); return; } catch (e) {} } // Android hay tự ngắt khi ngừng nói → tự nghe tiếp; đã nói rồi mà im 1 lượt = xong (tối đa 60 giây)
+      if (!r._user && !IS_IOS && empty < (done ? 1 : 3) && Date.now() - t0 < 60000) { try { start(); return; } catch (e) {} } // iPhone: không tự bật lại ngoài cú chạm // Android hay tự ngắt khi ngừng nói → tự nghe tiếp; đã nói rồi mà im 1 lượt = xong (tối đa 60 giây)
       recog = null; btn.classList.remove('on'); btn.textContent = icon;
-      if (done.trim()) onText(done.trim()); else if (!/micro/i.test(live.textContent)) live.innerHTML = 'Chưa nghe được — bấm 🎤 nói lại: cầm điện thoại gần miệng, nói <b>to, chậm, từng cụm</b>, nói xong mới bấm ⏹.'; };
-    try { r.start(); } catch (e) {}
+      if (done.trim()) { srEmpty(true); onText(done.trim()); } else if (!/micro/i.test(live.textContent)) live.innerHTML = srEmpty(false) ? SRBAD_TX : 'Chưa nghe được — bấm 🎤 nói lại: cầm điện thoại gần miệng, nói <b>to, chậm, từng cụm</b>, nói xong mới bấm ⏹.'; };
+    try { r.start(); } catch (e) { if (recog === r) recog = null; btn.classList.remove('on'); btn.textContent = icon; live.innerHTML = 'Micro đang bận — đợi 1 giây rồi bấm 🎤 lại.'; }
   };
   btn.classList.add('on'); btn.textContent = '⏹'; live.innerHTML = '🎙 Đang nghe… nói <b>chậm, rõ, sát micro</b>. Nói xong bấm <b>⏹</b>'; start();
 }
@@ -3663,6 +3736,7 @@ function toggleRecog(it){
     if (res.isFinal) { finals = []; for (let k = 0; k < res.length; k++) finals.push(res[k].transcript); }
   };
   r.onerror = e => {
+    if (srBad(e)) { live.textContent = SRBAD_TX; return; }
     const msg = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Chưa được dùng micro. Cho phép micro cho trang này rồi thử lại (trong link Claude micro bị chặn, hãy dùng app cài điện thoại).'
       : e.error === 'no-speech' ? 'Không nghe thấy gì. Bấm 🎤 rồi nói to hơn.' : e.error === 'network' ? 'Nhận giọng nói cần có mạng.' : e.error === 'aborted' ? '' : 'Lỗi nhận giọng: ' + e.error;
     if (msg) live.textContent = msg;
@@ -3671,8 +3745,8 @@ function toggleRecog(it){
     mic.classList.remove('on'); if (recog === r) recog = null;
     if (!live.isConnected) return; // đã sang câu khác / thoát → không chấm vào câu mới
     if ((!finals || !finals.length) && interim.trim()) finals = [interim]; // iPhone: bấm dừng có khi không có kết quả final
-    if (!finals || !finals.length) { if (live.textContent.startsWith('Đang nghe')) live.textContent = 'Không nghe thấy gì. Bấm 🎤 rồi nói lại.'; return; }
-    spShow(it, finals);
+    if (!finals || !finals.length) { if (live.textContent.startsWith('Đang nghe')) live.textContent = srEmpty(false) ? SRBAD_TX : 'Không nghe thấy gì. Bấm 🎤 rồi nói lại.'; return; }
+    srEmpty(true); spShow(it, finals);
   };
   try { r.start(); } catch (e) { mic.classList.remove('on'); recog = null; live.textContent = 'Không bật được micro: ' + e.message; }
 }
