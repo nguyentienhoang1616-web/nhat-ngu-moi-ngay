@@ -1,5 +1,5 @@
-const C = 'nhat-ngu-230adac7f0';
-const FILES = ['./', 'index.html', 'am.json', 'vd.json', 'net.json', 'asr-worker.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const C = 'nhat-ngu-b924952cee';
+const FILES = ['./', 'index.html', 'am.json', 'vd.json', 'meo.json', 'net.json', 'asr-worker.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 // Cài từng file một: 1 file lỗi (mạng chập chờn) không làm hỏng cả bản cài; file nào chưa tải được thì giữ bản cũ đã có trong máy.
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => Promise.all(FILES.map(f => fetch(f, {cache:'no-cache'}).then(r => { if (!r.ok) throw 0; return c.put(f, r); }).catch(() => caches.match(f).then(old => old && c.put(f, old))))))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
