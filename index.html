@@ -3607,7 +3607,7 @@ let MEO = null, MEO_P = null;
 function meoLoad(){ if (MEO || MEO_P) return MEO_P || Promise.resolve(MEO); MEO_P = fetch('meo.json').then(r => r.ok ? r.json() : null).then(j => { MEO = j || {mt:[], mh:[]}; MEO_P = null; return MEO; }).catch(() => { MEO_P = null; MEO = MEO || null; return null; }); return MEO_P; }
 const MEO_L = [['tu-vung', 'Từ vựng'], ['kanji', 'Kanji'], ['ngu-phap', 'Ngữ pháp'], ['nghe', 'Nghe'], ['doc', 'Đọc'], ['de-thi', 'Mẹo đi thi'], ['kaiwa', 'Kaiwa'], ['phat-am', 'Phát âm'], ['kinh-ngu', 'Kính ngữ'], ['tu-lay', 'Từ láy'], ['van-hoa', 'Văn hoá'], ['cach-hoc', 'Cách học'], ['kana', 'Bảng chữ'], ['noi', 'Nói'], ['thi', 'Mẹo đi thi'], ['thoi-quen', 'Thói quen'], ['sai-lam', 'Lỗi hay gặp'], ['doi-song', 'Đời sống']];
 const meoLName = l => (MEO_L.find(x => x[0] === l) || [l, l])[1];
-const MEO_SRC = {T:'Cô Thuận', D:'Thầy Dũng', M:'Mẹo hay'};
+const MEO_SRC = {T:'Cô Thuận', D:'Dũng Mori', M:'Mẹo hay'};
 let MEO_DONE = (() => { try { return new Set(JSON.parse(localStorage.getItem('nnmn-meo') || '[]')); } catch (e) { return new Set(); } })();
 const meoSave = () => { try { localStorage.setItem('nnmn-meo', JSON.stringify([...MEO_DONE])); } catch (e) {} };
 function meoAll(){ return MEO ? (vstate.meoTab === 'mh' ? MEO.mh : MEO.mt) : []; }
