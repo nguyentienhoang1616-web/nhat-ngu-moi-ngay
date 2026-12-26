@@ -3731,9 +3731,41 @@ views['meo'] = () => {
   <div class="chips"><button class="chip ${(vstate.meoL || 'all') === 'all' ? 'on' : ''}" data-ml="all">Mọi loại</button>${ls.map(l => `<button class="chip ${vstate.meoL === l ? 'on' : ''}" data-ml="${l}">${meoLName(l)}</button>`).join('')}</div>
   <div class="chips" style="margin-top:6px">${['all', 'N5', 'N4', 'N3', 'N2', 'N1', 'chung'].map(c => `<button class="chip ${(vstate.meoC || 'all') === c ? 'on' : ''}" data-mc="${c}">${c === 'all' ? 'Mọi cấp' : c === 'chung' ? 'Chung' : c}</button>`).join('')}${tab === 'mt' ? ['all', 'T', 'D'].map(s => `<button class="chip ${(vstate.meoS || 'all') === s ? 'on' : ''}" data-ms="${s}">${s === 'all' ? 'Cả 2 thầy cô' : MEO_SRC[s]}</button>`).join('') : ''}</div>
   <div class="panel" style="margin-top:8px"><b>${list.length} mẹo</b> · đã đọc hiểu ${nDone}/${all.length}<div class="bar"><i style="width:${(nDone / Math.max(1, all.length) * 100).toFixed(1)}%"></i></div></div>
-  <div class="row" style="margin:10px 0"><button class="btn pri" id="meoRand">🎲 Mẹo ngẫu nhiên</button>${list.some(m => m.h) ? '<button class="btn" id="meoQuiz">❓ Ôn câu hỏi mẹo</button>' : ''}</div>
+  <div class="row" style="margin:10px 0"><button class="btn pri" id="meoRand">🎲 Mẹo ngẫu nhiên</button><a class="btn" href="#von-tu" style="text-decoration:none">📒 Vốn từ thầy cô</a>${list.some(m => m.h) ? '<button class="btn" id="meoQuiz">❓ Ôn câu hỏi mẹo</button>' : ''}</div>
   <div class="pager"><button class="btn ghost" id="pv" ${vstate.meoPage ? '' : 'disabled'}>‹</button><b>Trang ${vstate.meoPage + 1} / ${pages}</b><button class="btn ghost" id="nx" ${vstate.meoPage < pages - 1 ? '' : 'disabled'}>›</button></div>
   <div class="list">${pg.map(m => `<button class="item grp" data-meo="${esc(m.i)}"><span class="dot ${MEO_DONE.has(m.i) ? 'k' : ''}"></span><div style="flex:1;min-width:0"><b>${esc(m.n)}</b><div class="small muted">${meoLName(m.l)} · ${m.c === 'chung' ? 'mọi cấp' : esc(m.c || '')}${m.s !== 'M' ? ' · ' + MEO_SRC[m.s] : ''}${m.h ? ' · ❓' : ''}</div></div><span class="muted">›</span></button>`).join('') || '<div class="empty">Không có mẹo khớp bộ lọc.</div>'}</div>`;
+};
+/* Vốn từ thầy cô: mọi từ vựng thầy cô dạy trong các mẹo, gom theo cấp, bấm vào từ để xem mẹo gốc */
+let VT = null;
+function vtBuild(){
+  const byW = new Map(), vIdx = new Map(); for (const x of V) if (!vIdx.has(x.w)) vIdx.set(x.w, x);
+  for (const m of MEO.mt) for (const t of (m.tu || [])) { const w = String(t[0] || '').trim(); if (!w) continue;
+    let e = byW.get(w); if (!e) byW.set(w, e = {w, r: t[1] || '', vi: t[2] || '', c: m.c, meo: [], x: vIdx.get(w) || null});
+    if (e.meo.length < 6) e.meo.push(m.i); if (!e.vi && t[2]) e.vi = t[2];
+    const o = ['N5', 'N4', 'N3', 'N2', 'N1'], a = o.indexOf(e.c), b = o.indexOf(m.c); if (b >= 0 && (a < 0 || b < a)) e.c = m.c; }
+  VT = [...byW.values()];
+}
+views['von-tu'] = () => {
+  if (!MEO) { meoLoad().then(() => { if (location.hash === '#von-tu') route(); }); return `<h2>📒 Vốn từ thầy cô</h2><div class="empty">Đang tải…</div>`; }
+  if (!VT) vtBuild();
+  const c = vstate.vtC || 'all', list = VT.filter(e => c === 'all' || e.c === c), PER = 30, pages = Math.max(1, Math.ceil(list.length / PER));
+  vstate.vtPage = Math.max(0, Math.min(vstate.vtPage || 0, pages - 1)); const pg = list.slice(vstate.vtPage * PER, (vstate.vtPage + 1) * PER);
+  return `<p class="small" style="margin:6px 0 0"><a href="#meo" data-vback style="color:var(--ai)">‹ Mẹo học</a></p><h2>📒 Vốn từ thầy cô</h2><p class="sub"><b>${VT.length.toLocaleString('vi-VN')} từ</b> cô Thuận và thầy Dũng Mori dạy trong video, gom lại theo cấp. Bấm vào từ để xem mẹo gốc (cách dùng, bẫy thi, ví dụ).</p>
+  <div class="chips">${['all', 'N5', 'N4', 'N3', 'N2', 'N1', 'chung'].map(k => `<button class="chip ${c === k ? 'on' : ''}" data-vtc="${k}">${k === 'all' ? 'Tất cả' : k === 'chung' ? 'Chung' : k} · ${VT.filter(e => k === 'all' || e.c === k).length}</button>`).join('')}</div>
+  <div class="row" style="margin:10px 0"><button class="btn pri" id="vtFlash">▶ Lật thẻ trang này</button><button class="btn" id="vtQuiz">Bài tập trang này</button></div>
+  <div class="pager"><button class="btn ghost" id="pv" ${vstate.vtPage ? '' : 'disabled'}>‹</button><b>Trang ${vstate.vtPage + 1} / ${pages}</b><button class="btn ghost" id="nx" ${vstate.vtPage < pages - 1 ? '' : 'disabled'}>›</button></div>
+  <div class="list">${pg.map((e, k) => `<div class="item" data-vti="${vstate.vtPage * PER + k}"><span class="dot ${e.x ? stateDot(e.x.id) : ''}"></span><div style="min-width:0"><div class="w">${esc(e.w)}</div>${e.r && e.r !== e.w ? `<div class="r">${esc(e.r)}</div>` : ''}</div><div class="m">${esc(e.vi)}<div class="small muted">${e.meo.length} mẹo</div></div>${sayBtn(e.r || e.w)}</div>`).join('')}</div>`;
+};
+views['von-tu'].after = () => {
+  if (!MEO || !VT) return;
+  const c = vstate.vtC || 'all', list = VT.filter(e => c === 'all' || e.c === c), PER = 30, pg = list.slice(vstate.vtPage * PER, (vstate.vtPage + 1) * PER);
+  document.querySelectorAll('[data-vtc]').forEach(b => b.onclick = () => { vstate.vtC = b.dataset.vtc; vstate.vtPage = 0; saveUi(); route(); });
+  $('#pv').onclick = () => { vstate.vtPage--; saveUi(); route(); };
+  $('#nx').onclick = () => { vstate.vtPage++; saveUi(); route(); };
+  document.querySelectorAll('[data-vti]').forEach(el => el.onclick = ev => { if (ev.target.closest('[data-say]')) return; const e = list[+el.dataset.vti]; if (e) meoOpen(e.meo[0]); });
+  const ids = () => pg.map(e => e.x && e.x.id).filter(Boolean);
+  $('#vtFlash').onclick = () => { const a = ids(); if (a.length) openFlash(a, 'Vốn từ thầy cô · trang ' + (vstate.vtPage + 1)); else toast('Trang này chưa có từ nào trong kho thẻ'); };
+  $('#vtQuiz').onclick = () => { const a = ids(); if (a.length >= 4) exChooser(a, 'Vốn từ thầy cô · trang ' + (vstate.vtPage + 1)); else toast('Trang này ít từ trong kho thẻ, sang trang khác nhé'); };
 };
 views['meo'].after = () => {
   if (!MEO) return;
