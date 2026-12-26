@@ -3790,24 +3790,26 @@ function meoHtml(m){
   ${(m.vd || []).length ? `<div class="small muted">Ví dụ</div>${m.vd.map(v => `<div class="phrase"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div style="flex:1;min-width:0"><div class="jp">${esc(v[0])}</div>${v[1] && v[1] !== v[0] ? `<div class="kana">${esc(v[1])}</div>` : ''}<div class="vi">${esc(v[2] || '')}</div></div>${sayBtn(v[0])}</div></div>`).join('')}` : ''}
   ${(m.tu || []).length ? `<div class="small muted" style="margin-top:10px">Từ trong mẹo</div><div class="list">${m.tu.map(t => { const x = tuOf(t[0]); return `<div class="item" ${x ? `data-open="${x.id}"` : ''}><span class="dot ${x ? stateDot(x.id) : ''}"></span><div style="min-width:0"><div class="w">${esc(t[0])}</div>${t[1] && t[1] !== t[0] ? `<div class="r">${esc(t[1])}</div>` : ''}</div><div class="m">${esc(t[2] || '')}</div>${sayBtn(t[1] || t[0])}</div>`; }).join('')}</div>` : ''}
   ${(m.kj || []).length ? `<div class="small muted" style="margin-top:10px">Mẹo nhớ kanji</div>${m.kj.map(k => { const kx = KMAP.get(k[0]); return `<div class="item" ${kx ? `data-open="${kx.id}"` : ''} style="border:1px solid var(--line);border-radius:12px;margin-top:6px"><b class="big" style="font-size:30px">${esc(k[0])}</b><div style="flex:1;min-width:0">${kx ? `<b>${esc(kx.hv)}</b> · ${esc(kx.vi)}<br>` : ''}<span class="small">${esc(k[1])}</span></div></div>`; }).join('')}` : ''}
-  ${m.h ? `<div class="panel" style="margin-top:12px"><b>❓ ${esc(m.h.q)}</b><div class="opts" style="margin-top:8px">${m.h.c.map((c, k) => `<button class="opt" data-mh="${k}">${esc(c)}</button>`).join('')}</div><div class="small" id="mhGiai" style="margin-top:8px"></div></div>` : ''}
+  ${m.h ? `<div class="panel" style="margin-top:12px"><b>❓ ${esc(m.h.q)}</b><div class="opts" style="margin-top:8px">${MH.c.map((c, k) => `<button class="opt" data-mh="${k}">${esc(c)}</button>`).join('')}</div><div class="small" id="mhGiai" style="margin-top:8px"></div></div>` : ''}
   ${m.a ? `<a class="btn" href="${esc(m.a)}" data-close style="margin-top:12px;text-decoration:none;display:inline-flex">▶ Làm ngay trong app</a>` : ''}
   <div class="row" style="margin-top:12px;justify-content:space-between">${m.u ? `<a class="btn ghost" href="${esc(m.u)}" target="_blank" rel="noopener" style="text-decoration:none">▶ Xem video gốc của ${MEO_SRC[m.s]}</a>` : '<span></span>'}<button class="btn ${MEO_DONE.has(m.i) ? '' : 'pri'}" id="meoOk">${MEO_DONE.has(m.i) ? '✓ Đã hiểu' : 'Đã hiểu ✓'}</button></div>`;
 }
 function meoOpen(i){
-  const m = meoFind(i); if (!m) return; openSheet(meoHtml(m));
+  const m = meoFind(i); if (!m) return; MH = m.h ? mhMix(m.h) : null; openSheet(meoHtml(m));
   document.querySelectorAll('#sheet [data-open]').forEach(el => el.onclick = e => { if (e.target.closest('[data-say]')) return; openDetail(el.dataset.open); });
-  document.querySelectorAll('#sheet [data-mh]').forEach(b => b.onclick = () => { const k = +b.dataset.mh, ok = k === m.h.a; document.querySelectorAll('#sheet [data-mh]').forEach((x, j) => { x.disabled = true; if (j === m.h.a) x.classList.add('ok'); else if (j === k) x.classList.add('bad'); }); if (typeof sfx === 'function') sfx(ok ? 'ok' : 'bad'); $('#mhGiai').innerHTML = (ok ? '✅ Đúng! ' : '❌ Chưa đúng. ') + esc(m.h.giai || ''); });
+  document.querySelectorAll('#sheet [data-mh]').forEach(b => b.onclick = () => { const k = +b.dataset.mh, ok = k === MH.a; document.querySelectorAll('#sheet [data-mh]').forEach((x, j) => { x.disabled = true; if (j === MH.a) x.classList.add('ok'); else if (j === k) x.classList.add('bad'); }); if (typeof sfx === 'function') sfx(ok ? 'ok' : 'bad'); $('#mhGiai').innerHTML = (ok ? '✅ Đúng! ' : '❌ Chưa đúng. ') + esc(m.h.giai || ''); });
   $('#meoOk').onclick = () => { if (MEO_DONE.has(m.i)) MEO_DONE.delete(m.i); else MEO_DONE.add(m.i); meoSave(); closeSheet(); if (location.hash === '#meo') route(); };
 }
+let MH = null;
+function mhMix(h){ const o = shuffle(h.c.map((c, k) => k)); return {c: o.map(k => h.c[k]), a: o.indexOf(h.a)}; } // xáo thứ tự lựa chọn để đáp án không dồn vào A/B
 function meoQuiz(list){
   if (!list.length) { toast('Chưa có câu hỏi cho bộ lọc này.'); return; }
   const q = list.slice().sort(() => Math.random() - 0.5).slice(0, 10); let i = 0, ok = 0;
   const show = () => {
     if (i >= q.length) { openSheet(`<div style="text-align:center;padding:20px"><div class="big s2">${ok >= q.length * 0.8 ? '🎉' : '💪'}</div><h2>Đúng ${ok}/${q.length}</h2><button class="btn pri" id="mqAgain">Làm lượt mới</button></div>`); $('#mqAgain').onclick = () => meoQuiz(list); return; }
-    const m = q[i];
-    openSheet(`<div class="small muted">Câu ${i + 1}/${q.length} · ${esc(m.n)}</div><h3 style="margin:8px 0">${esc(m.h.q)}</h3><div class="opts">${m.h.c.map((c, k) => `<button class="opt" data-mq="${k}">${esc(c)}</button>`).join('')}</div><div class="small" id="mqG" style="margin:10px 0"></div><button class="btn pri wide" id="mqNext" hidden>Câu tiếp ›</button>`);
-    document.querySelectorAll('[data-mq]').forEach(b => b.onclick = () => { const k = +b.dataset.mq, good = k === m.h.a; if (good) ok++; document.querySelectorAll('[data-mq]').forEach((x, j) => { x.disabled = true; if (j === m.h.a) x.classList.add('ok'); else if (j === k) x.classList.add('bad'); }); if (typeof sfx === 'function') sfx(good ? 'ok' : 'bad'); $('#mqG').innerHTML = (good ? '✅ ' : '❌ ') + esc(m.h.giai || '') + ` <a href="#" id="mqSee">Xem mẹo</a>`; $('#mqSee').onclick = e => { e.preventDefault(); meoOpen(m.i); }; $('#mqNext').hidden = false; });
+    const m = q[i], MQ = mhMix(m.h);
+    openSheet(`<div class="small muted">Câu ${i + 1}/${q.length} · ${esc(m.n)}</div><h3 style="margin:8px 0">${esc(m.h.q)}</h3><div class="opts">${MQ.c.map((c, k) => `<button class="opt" data-mq="${k}">${esc(c)}</button>`).join('')}</div><div class="small" id="mqG" style="margin:10px 0"></div><button class="btn pri wide" id="mqNext" hidden>Câu tiếp ›</button>`);
+    document.querySelectorAll('[data-mq]').forEach(b => b.onclick = () => { const k = +b.dataset.mq, good = k === MQ.a; if (good) ok++; document.querySelectorAll('[data-mq]').forEach((x, j) => { x.disabled = true; if (j === MQ.a) x.classList.add('ok'); else if (j === k) x.classList.add('bad'); }); if (typeof sfx === 'function') sfx(good ? 'ok' : 'bad'); $('#mqG').innerHTML = (good ? '✅ ' : '❌ ') + esc(m.h.giai || '') + ` <a href="#" id="mqSee">Xem mẹo</a>`; $('#mqSee').onclick = e => { e.preventDefault(); meoOpen(m.i); }; $('#mqNext').hidden = false; });
     $('#mqNext').onclick = () => { i++; show(); };
   };
   show();
