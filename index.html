@@ -1148,7 +1148,7 @@ function kwDone(i){ // 5 bước: nghe hội thoại · câu cốt lõi · các 
 function kwPct(i){ const k = kwDone(i); return Math.round(((k.d ? 1 : 0) + (k.c ? 1 : 0) + (k.gn ? k.g / k.gn : 0) * 2 + (k.r ? 1 : 0) + (k.q ? 1 : 0)) / 6 * 100); }
 function kwNext(){ for (const i of KW_SEQ) if (kwPct(i) < 100) return i; return KW_SEQ[0]; }
 views['kaiwa'] = () => { const nx = kwNext(), pc = kwPct(nx), all = KW_SEQ.filter(i => kwPct(i) >= 100).length;
-  return `<h2>Kaiwa thực tế</h2><p class="sub">Học nói theo <b>tình huống thật</b> ở Nhật, từ dễ đến khó. Mỗi tình huống có 5 bước ngắn: <b>nghe hội thoại mẫu → học câu cốt lõi → học từng nhóm câu → nhập vai nói bằng mic → kiểm tra</b>. Cứ bấm "Học tiếp" là đi đúng lộ trình.</p>
+  return `<h2>Kaiwa thực tế</h2><p class="sub">Học nói theo <b>tình huống thật</b> ở Nhật, từ dễ đến khó. Mỗi tình huống có 5 bước ngắn: <b>nghe hội thoại mẫu → học câu cốt lõi → học từng nhóm câu → nhập vai nói bằng mic → kiểm tra</b>. Cứ bấm "Học tiếp" là đi đúng lộ trình. <b>Bấm vào câu tiếng Nhật</b> để xem nghĩa từng từ trong câu.</p>
   <div class="panel" style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><b>Tiến độ lộ trình</b><span class="small muted">xong ${all}/${KW_SEQ.length} tình huống</span></div><div class="bar"><i style="width:${(all / KW_SEQ.length * 100).toFixed(1)}%"></i></div></div>
   <a class="panel kwgo" href="#kaiwa-${nx}"><span class="kwgo-ic">▶</span><span style="flex:1;min-width:0"><span class="small muted">${pc ? 'Học tiếp' : 'Bắt đầu'} · ${esc((KW_ORDER.find(x => x[2].includes(nx)) || [''])[0])}</span><b style="display:block">${esc(P[nx].title)}</b><span class="small muted">xong ${pc}% bài này</span></span><span class="muted">›</span></a>
   ${KW_ORDER.map(([t, lv, ix], si) => { const done = ix.filter(i => kwPct(i) >= 100).length, open = vstate.kwOpen ? vstate.kwOpen === si : ix.includes(nx);
@@ -1157,8 +1157,58 @@ views['kaiwa'] = () => { const nx = kwNext(), pc = kwPct(nx), all = KW_SEQ.filte
   <h3 style="margin-top:18px">🎯 Luyện thêm</h3><p class="small muted" style="margin:0 0 6px">Dùng khi đã học vài tình huống, trộn câu của mọi bài.</p>
   <div class="kwt">${[['#nhap-vai', '演', 'Nhập vai', 'Người Nhật hỏi, bạn nói'], ['#noi-tu-do', '話', 'Nói tự do', 'App hỏi, tự trả lời'], ['#phan-xa', '速', 'Phản xạ nói', 'Thấy tiếng Việt → nói Nhật'], ['#shadowing', '影', 'Shadowing', 'Nghe rồi nói đuổi theo'], ['#nghe-hieu', '聴', 'Nghe hiểu', 'Nghe không nhìn chữ'], ['#luyen-noi', '音', 'Phát âm', 'Đọc to, máy chấm điểm']].map(x => `<a href="${x[0]}"><span class="jp">${x[1]}</span><b>${x[2]}</b><small>${x[3]}</small></a>`).join('')}</div>`; };
 views['kaiwa'].after = () => { document.querySelectorAll('.kwstage').forEach(d => d.addEventListener('toggle', () => { if (d.open) { vstate.kwOpen = +d.dataset.kst; saveUi(); } })); };
+/* Bấm vào câu tiếng Nhật (kaiwa, mẫu câu) → hiện nghĩa từng từ trong câu, để hiểu câu chứ không chỉ thuộc lòng */
+let WD = null, WD_STEM = null;
+const WD_STOP = new Set(['です', 'ます', 'した', 'して', 'する', 'ない', 'から', 'まで', 'けど', 'ので', 'のに', 'でも', 'でし', 'まし', 'ませ', 'ください', 'くださ', 'この', 'その', 'あの', 'これ', 'それ', 'あれ', 'ここ', 'そこ', 'よね', 'かな']);
+function wdBuild(){
+  WD = new Map(); WD_STEM = new Map();
+  const rank = x => (/^N[1-5]$/.test(x.lv) ? 6 - +x.lv[1] : x.lv === 'Thông dụng' ? 0.5 : 0) - (/[～〜]/.test(x.w) ? 9 : 0); // ưu tiên từ cấp thấp (nghĩa thông dụng)
+  const put = (m, k, x) => { const o = m.get(k); if (!o || rank(x) > rank(o)) m.set(k, x); };
+  for (const x of V) { if (['Từ láy', 'Từ lóng'].includes(x.lv)) continue;
+    for (let w of String(x.w).split(/[;；、]/)) { w = w.replace(/[（(][^）)]*[）)]/g, '').replace(/[～〜\s]/g, ''); if (!w || w.length > 10) continue;
+      if (/[一-鿿々]/.test(w) || /^[ァ-ヺー]{2,}$/.test(w) || (w.length >= 2 && !WD_STOP.has(w))) put(WD, w, x);
+      const st = w.replace(/[ぁ-ゖ]+$/, ''); if (st !== w && /[一-鿿々]$/.test(st)) { if (!WD_STEM.has(st)) WD_STEM.set(st, []); WD_STEM.get(st).push(x); } } }
+}
+const I2U = {き:['く'],ぎ:['ぐ'],し:['す'],ち:['つ'],に:['ぬ'],び:['ぶ'],み:['む'],り:['る'],い:['く','う','い'],っ:['う','つ','る'],ん:['む','ぶ','ぬ']};
+function pickStem(run, after){ // chọn dạng từ điển hợp với đuôi đang chia: 行き(ます) → 行く, 寒(かった) → 寒い, 食べ(ます) → 食べる
+  const cs = WD_STEM.get(run) || []; if (!cs.length) return null;
+  const k = after[0] || '', tail = x => x.w.replace(/[（(][^）)]*[）)]/g, '').replace(/^[^ぁ-ゖ]*[一-鿿々]/, '');
+  const wants = /^(かっ|くて|くな|けれ|さ)/.test(after) ? ['い'] : I2U[k] || ['る'];
+  const rank = x => (wants.includes(tail(x)) ? 10 - wants.indexOf(tail(x)) : wants.some(w => tail(x).endsWith(w)) ? 4 : 0) + (/^N[1-5]$/.test(x.lv) ? 6 - +x.lv[1] : 0);
+  return cs.slice().sort((a, b) => rank(b) - rank(a))[0];
+}
+function wordsIn(jp){
+  if (!WD) wdBuild();
+  const t = String(jp || '').normalize('NFKC'), out = [], seen = new Set();
+  for (let i = 0; i < t.length;) {
+    let hit = null, len = 0;
+    for (let L = Math.min(10, t.length - i); L >= 1; L--) { const sub = t.substr(i, L), alt = /^[おご][一-鿿々]/.test(sub) ? '御' + sub.slice(1) : ''; if ((L >= 2 || /[一-鿿々]/.test(sub)) && (WD.has(sub) || (alt && WD.has(alt)))) { hit = WD.get(sub) || WD.get(alt); len = L; break; } }
+    if (!hit) { const m = t.slice(i).match(/^[一-鿿々]+/); if (m) for (let L = m[0].length; L >= 1; L--) { const st = m[0].slice(0, L); if (WD_STEM.has(st)) { hit = pickStem(st, m[0].slice(L) + t.slice(i + m[0].length)); len = L; break; } } }
+    if (hit && len === ((t.slice(i).match(/^[一-鿿々]+/) || [''])[0].length) && WD_STEM.has(t.substr(i, len)) && /^[ぁ-ゖ]/.test(t.slice(i + len)) && !/^(で|に|と|は|が|を|も|の|な|や|か|へ|から|まで|より)/.test(t.slice(i + len)) && !/^(し|す|さ|せ)/.test(t.slice(i + len))) {
+      const ps = pickStem(t.substr(i, len), t.slice(i + len)); if (ps) hit = ps; // 住んで → 住む (không phải 住)
+    }
+    if (hit && /[ぁ-ゖ]$/.test(hit.w.replace(/[（(][^）)]*[）)]/g, ''))) { // 行きます → 行く (không phải 行き), お元気で → 元気
+      const pre = /^[おご](?=[一-鿿々])/.test(t.slice(i)) ? 1 : 0, run = (t.slice(i + pre).match(/^[一-鿿々]+/) || [''])[0], after = t.slice(i + pre + run.length);
+      if (run && len > pre + run.length) {
+        if (WD_STEM.has(run) && /^(ま[すせし]|[てたなれらよっいくかけさしこそろりわ])/.test(after.slice(after.match(/^[きぎしじちにびみりいえけげせぜてねべめれ]?/)[0].length) || 'x') && !/^(で|に|と|は|が|を|も|の)/.test(after)) { hit = pickStem(run, after); len = pre + run.length + (after.match(/^[ぁ-ゖ]/) ? 1 : 0); }
+        else if (/^(で|に|と|は|が|を|も|の|な)/.test(after)) { const nn = WD.get(t.substr(i, pre + run.length)) || WD.get(run); if (nn) { hit = nn; len = pre + run.length; } }
+      }
+    }
+    if (hit) { if (!seen.has(hit.id)) { seen.add(hit.id); out.push(hit); } i += len; } else i++;
+  }
+  return out;
+}
+document.addEventListener('click', e => {
+  const jp = e.target.closest('.phrase .jp'); if (!jp) return;
+  const ph = jp.closest('.phrase'), old = ph.querySelector('.kwwords'); if (old) { old.remove(); return; }
+  const ws = wordsIn(jp.textContent);
+  const box = document.createElement('div'); box.className = 'kwwords';
+  box.innerHTML = ws.length ? `<div class="small muted" style="margin:6px 0 2px">📖 Từ trong câu (bấm từ để xem chi tiết)</div>${ws.map(x => `<button class="chip" data-open="${x.id}" style="margin:2px"><span class="jp">${esc(x.w)}</span>${x.r !== x.w ? ` <span class="muted">${esc(x.r)}</span>` : ''} · ${esc(String(x.vi || '').split(/[;；]/)[0].slice(0, 40))}</button>`).join('')}` : '<div class="small muted" style="margin-top:6px">Câu này toàn từ nhỏ / trợ từ, xem nghĩa cả câu ở trên.</div>';
+  box.querySelectorAll('[data-open]').forEach(b => b.onclick = ev => { ev.stopPropagation(); openDetail(b.dataset.open); });
+  jp.parentElement.appendChild(box);
+});
 function kwPhrase(i, j, mode){ const p = P[i].phrases[j], me = p[3] === 'mình nói';
-  return `<div class="phrase ${me ? 'me' : ''}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div style="flex:1;min-width:0"><div class="small ${me ? 'kwme' : 'kwjp'}">${me ? '🙋 Mình nói' : '🇯🇵 Người Nhật nói'}${p[4] && p[4] !== 'lịch sự' ? ' · ' + esc(p[4]) : ''}</div><div class="jp">${esc(p[0])}</div>${p[1] !== p[0] ? `<div class="kana">${esc(p[1])}</div>` : ''}${ST().romaji && p[6] ? `<div class="ro">${esc(p[6])}</div>` : ''}<div class="vi">${esc(p[2])}</div>${p[5] ? `<div class="meta">${esc(p[5])}</div>` : ''}</div>${sayBtn(p[0])}<button class="mic-mini" data-spk="${j}" aria-label="Nói thử câu này">🎤</button></div></div>`; }
+  return `<div class="phrase ${me ? 'me' : ''}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div style="flex:1;min-width:0"><div class="small ${me ? 'kwme' : 'kwjp'}">${me ? '🙋 Mình nói' : '🇯🇵 Người Nhật nói'}${p[4] && p[4] !== 'lịch sự' ? ' · ' + esc(p[4]) : ''}</div><div class="jp" title="Bấm để xem nghĩa từng từ" style="cursor:pointer;text-decoration:underline dotted rgba(255,255,255,.25);text-underline-offset:5px">${esc(p[0])}</div>${p[1] !== p[0] ? `<div class="kana">${esc(p[1])}</div>` : ''}${ST().romaji && p[6] ? `<div class="ro">${esc(p[6])}</div>` : ''}<div class="vi">${esc(p[2])}</div>${p[5] ? `<div class="meta">${esc(p[5])}</div>` : ''}</div>${sayBtn(p[0])}<button class="mic-mini" data-spk="${j}" aria-label="Nói thử câu này">🎤</button></div></div>`; }
 function kwDialogSheet(i, di){ const s = P[i], d = s.dialogs[di];
   openSheet(`<div class="row" style="justify-content:space-between;align-items:flex-start"><div><span class="tag">Hội thoại ${di + 1}/${s.dialogs.length}</span><h3 style="margin:8px 0 2px">${esc(d.title)}</h3><p class="small muted" style="margin:0">Bấm 🔊 nghe cả đoạn trước, rồi bấm từng câu để nghe lại. Bong bóng phải là câu mình nói.</p></div><button class="iconbtn" data-close>✕</button></div>
     <div class="row" style="margin:10px 0"><button class="btn pri" id="kdPlay">🔊 Nghe cả đoạn</button><button class="btn" id="kdSlow">🐢 Nghe chậm</button><button class="btn ghost" id="kdRv">🎭 Nhập vai đoạn này</button></div>
